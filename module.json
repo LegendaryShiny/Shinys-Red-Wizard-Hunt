@@ -1,0 +1,18 @@
+{
+  "id": "shinys-red-wizard-hunt",
+  "title": "Shiny's Red Wizard Hunt",
+  "description": "Ein Mehrspieler-Minispiel: Die Gruppe verteidigt sich gemeinsam gegen anfliegende Red Wizards aus Thay. Der GM öffnet die Lobby, jeder wählt einen Charakter, und los geht's.",
+  "version": "1.0.0",
+  "authors": [{ "name": "Shiny" }],
+  "compatibility": { "minimum": "13", "verified": "14" },
+  "esmodules": ["scripts/main.js"],
+  "styles": ["styles/red-wizard-hunt.css"],
+  "socket": true,
+  "relationships": {
+    "requires": [{ "id": "socketlib", "type": "module" }]
+  },
+  "url": "https://github.com/LegendaryShiny/Shinys-Red-Wizard-Hunt",
+  "manifest": "https://raw.githubusercontent.com/LegendaryShiny/Shinys-Red-Wizard-Hunt/refs/heads/main/module.json",
+  "download": "https://raw.githubusercontent.com/LegendaryShiny/Shinys-Red-Wizard-Hunt/refs/heads/main/shinys-red-wizard-hunt.zip",
+  "license": "Code: frei. Animationen: JB2A (CC BY-NC-SA 4.0), siehe assets/fx/JB2A-LIZENZ.txt"
+}

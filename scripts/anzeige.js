@@ -1,0 +1,430 @@
+// =====================================================================
+// Shiny's Red Wizard Hunt – Anzeige
+// Läuft bei ALLEN (GM und Spielern). Zeichnet den Zustand, den der GM
+// schickt, spielt die Animationen ab und meldet Klicks an den GM.
+// =====================================================================
+import { W, H, R, LEISTE_Y, SCHULEN, ZOMBIE_NAMEN, SUMMON_NAMEN, CHARAKTERE, AURA_RADIUS, AURA_DAUER, slotMitte }
+  from './spiel.js';
+
+// Breite der JB2A-Videos (für die Skalierung der zentrierten Effekte)
+const FX_GROESSE = { 'haste': 200, 'arcane-ward': 400, 'misty-step': 400, 'animate-dead': 400,
+  'foresight': 300, 'bild-zerplatzt': 400, 'herz': 400 };
+
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, z => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z]));
+const zeitText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export class Anzeige {
+  /**
+   * @param {HTMLElement} wurzel  Container im Fenster
+   * @param {object} o  { pfad, istGM, userId, sende(typ, daten) }
+   */
+  constructor(wurzel, o) {
+    Object.assign(this, o);
+    this.wurzel = wurzel;
+    wurzel.classList.add('rwh-wurzel');
+    wurzel.innerHTML = `<canvas class="rwh-canvas"></canvas><div class="rwh-overlay"></div>`;
+    this.cv = wurzel.querySelector('canvas');
+    this.ctx = this.cv.getContext('2d');
+    this.overlay = wurzel.querySelector('.rwh-overlay');
+
+    // Bilder
+    const bild = (p) => { const i = new Image(); i.src = this.pfad + 'img/' + p + '.png'; return i; };
+    this.schulBilder = SCHULEN.map(s => bild(s));
+    this.zombieBilder = ZOMBIE_NAMEN.map(n => bild('zombies/' + n));
+    this.summonBilder = SUMMON_NAMEN.map(n => bild('summons/' + n));
+    this.charBilder = CHARAKTERE.map(d => bild('chars/' + d.id));
+
+    // Dauerschleifen
+    this.charmKreis = this.video('charm-kreis', true);
+    this.herz = this.video('herz', true);
+    this.dominateVideo = this.video('dominate', true);
+
+    this.z = null;                // letzter Zustand vom GM
+    this.empfangen = 0;           // wann er ankam (performance.now)
+    this.wiz = new Map();         // id -> angezeigter Wizard (weich interpoliert)
+    this.besch = new Map();
+    this.animationen = [];
+    this.blitz = [0, 0, 0, 0, 0]; // rotes Aufblitzen der Charaktere bis Zeitpunkt
+    this.overlaySchluessel = '';
+    this.maus = null;
+
+    // Eingaben
+    this.cv.addEventListener('pointerdown', e => this.klick(e));
+    this.cv.addEventListener('pointermove', e => { this.maus = this.logisch(e); });
+    this.cv.addEventListener('pointerleave', () => { this.maus = null; });
+    this.cv.addEventListener('contextmenu', e => e.preventDefault());
+    this.overlay.addEventListener('click', e => this.overlayKlick(e));
+
+    this.beobachter = new ResizeObserver(() => this.groesse());
+    this.beobachter.observe(wurzel);
+    this.groesse();
+
+    this.laeuft = true;
+    this.letzterFrame = performance.now();
+    const schleife = (t) => { if (!this.laeuft) return; this.zeichne(t); requestAnimationFrame(schleife); };
+    requestAnimationFrame(schleife);
+  }
+
+  zerstoeren() {
+    this.laeuft = false;
+    this.beobachter.disconnect();
+    for (const v of [this.charmKreis, this.herz, this.dominateVideo, ...this.animationen.map(a => a.v)]) v.pause();
+  }
+
+  video(name, loop) {
+    const v = document.createElement('video');
+    v.src = this.pfad + 'fx/' + name + '.webm';
+    v.muted = true; v.playsInline = true; v.loop = loop;
+    if (loop) v.play().catch(() => {});
+    return v;
+  }
+
+  // ---------------- Größe & Koordinaten ----------------
+  groesse() {
+    const r = this.wurzel.getBoundingClientRect();
+    this.dpr = window.devicePixelRatio || 1;
+    this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
+    this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+    this.skala = Math.min(r.width / W, r.height / H);
+    this.offX = (r.width - W * this.skala) / 2;
+    this.offY = (r.height - H * this.skala) / 2;
+  }
+
+  logisch(e) {
+    const r = this.cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left - this.offX) / this.skala, y: (e.clientY - r.top - this.offY) / this.skala };
+  }
+
+  meinIndex() {
+    if (!this.z) return -1;
+    return CHARAKTERE.findIndex(d => this.z.belegung[d.id]?.userId === this.userId);
+  }
+
+  klick(e) {
+    if (!this.z || this.z.ph !== 'spiel' || this.meinIndex() === -1) return;
+    if (e.button !== 0 && e.button !== 2) return;
+    const p = this.logisch(e);
+    this.sende('eingabe', { typ: e.button === 2 ? 'rechts' : 'links', x: Math.round(p.x), y: Math.round(p.y) });
+  }
+
+  // ---------------- Neuer Zustand vom GM ----------------
+  aktualisiere(z) {
+    const neuePhase = !this.z || this.z.ph !== z.ph;
+    this.z = z;
+    this.empfangen = performance.now();
+    if (neuePhase && z.ph !== 'spiel') { this.wiz.clear(); this.besch.clear(); }
+
+    const ids = new Set();
+    for (const a of z.w) {
+      const [id, s, x, y, spiegel, ward, hast, dom, text, farbe] = a;
+      ids.add(id);
+      let w = this.wiz.get(id);
+      if (!w) { w = { x, y }; this.wiz.set(id, w); }
+      Object.assign(w, { id, s, tx: x, ty: y, spiegel, ward, hast, dom, text, farbe });
+    }
+    for (const id of [...this.wiz.keys()]) if (!ids.has(id)) this.wiz.delete(id);
+
+    const bIds = new Set();
+    for (const [id, bild, x, y] of z.b) {
+      bIds.add(id);
+      let b = this.besch.get(id);
+      if (!b) { b = { x, y }; this.besch.set(id, b); }
+      Object.assign(b, { bild, tx: x, ty: y });
+    }
+    for (const id of [...this.besch.keys()]) if (!bIds.has(id)) this.besch.delete(id);
+
+    z.c.forEach((c, i) => { if (c[7]) this.blitz[i] = performance.now() + 300; });
+    for (const e of z.e || []) this.spieleEreignis(e);
+    this.overlayAktualisieren();
+  }
+
+  // ---------------- Animationen ----------------
+  spiele(name, o) {
+    const v = this.video(name, false);
+    v.currentTime = o.start || 0;
+    v.playbackRate = o.tempo || 1;
+    v.play().catch(() => {});
+    this.animationen.push({ v, winkel: 0, sx: 1, sy: 1, ende: 99, ...o });
+  }
+
+  spieleEreignis(e) {
+    const drehung = (Math.random() - 0.5) * 0.8;
+    const n = (k) => 1 + Math.floor(Math.random() * k);
+    switch (e.a) {
+      case 'schwert': {
+        const nr = n(3);
+        this.spiele('schwert' + nr, { x: e.x, y: e.y, ziel: e.ziel, ax: 460, ay: 330, sx: 0.75, sy: 0.75, winkel: drehung,
+          start: 0.6, ende: nr === 3 ? 1.5 : 1.45, tempo: 1.6 });
+        break;
+      }
+      case 'faust':
+        this.spiele('faust' + n(2), { x: e.x, y: e.y, ziel: e.ziel, ax: 520, ay: 300, sx: 0.9, sy: 0.9, winkel: drehung, start: 0.3, tempo: 1.4 });
+        break;
+      case 'spott':
+        this.spiele('spott', { x: e.x, y: e.y, ziel: e.ziel, ax: 300, ay: 300, sx: 0.5, sy: 0.5, ende: 1.6, tempo: 1.3 });
+        break;
+      case 'eldritch':
+      case 'frost': {
+        const s = slotMitte(e.von), ox = s.x, oy = s.y - 40;
+        const lang = Math.hypot(e.x - ox, e.y - oy) > 800;
+        const a = { x: ox, y: oy, zx: e.x, zy: e.y, ziel: e.ziel, strahl: true, ax: 200, ay: 200, sy: 0.5, strecke: lang ? 1200 : 600 };
+        if (e.a === 'eldritch') Object.assign(a, { start: 1.1, ende: 2.4 });
+        else Object.assign(a, { start: 0.1, ende: 1.8, tempo: 1.3 });
+        this.spiele(e.a + (lang ? '-30ft' : '-15ft'), a);
+        break;
+      }
+      case 'feuerstrahl': {
+        const q = this.wiz.get(e.vonId);
+        this.spiele('feuerstrahl-15ft', { x: q ? q.x : e.zx, y: q ? q.y : e.zy, quelle: e.vonId, zx: e.zx, zy: e.zy, ziel: e.ziel || 0,
+          strahl: true, ax: 200, ay: 200, sy: 0.5, strecke: 600, ende: 1.3 });
+        break;
+      }
+      case 'klaue':
+        this.spiele('schattenklaue', { x: e.x, y: e.y, ziel: e.ziel, ax: 190, ay: 230, sx: 0.5, sy: 0.5, ende: 1.3, tempo: 1.3,
+          filter: e.schatten ? 'brightness(0.15) drop-shadow(0 0 10px #9b6bff)' : null });
+        break;
+      case 'beschwoerung':
+        this.spiele('beschwoerung', { x: e.x, y: e.y, ax: 250, ay: 250, sx: 0.55, sy: 0.55, ende: 1.5 });
+        break;
+      case 'feuerball':
+        this.spiele('feuerball', { x: e.x, y: e.y, ax: 400, ay: 400, sx: 0.7, sy: 0.7 });
+        break;
+      case 'fx': {
+        const b = FX_GROESSE[e.n], k = e.g / b;
+        this.spiele(e.n, { x: e.x, y: e.y, ziel: e.ziel, ax: b / 2, ay: b / 2, sx: k, sy: k, ende: e.e });
+        break;
+      }
+    }
+  }
+
+  // ---------------- Zeichnen ----------------
+  zeichne(t) {
+    const dt = Math.min(0.1, (t - this.letzterFrame) / 1000);
+    this.letzterFrame = t;
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.cv.width, this.cv.height);
+    ctx.setTransform(this.dpr * this.skala, 0, 0, this.dpr * this.skala, this.dpr * this.offX, this.dpr * this.offY);
+
+    // Hintergrund
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#1a0507'); g.addColorStop(0.7, '#3d0a0e'); g.addColorStop(1, '#5a1410');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    const z = this.z;
+    if (!z) return;
+    const seit = (performance.now() - this.empfangen) / 1000; // Sekunden seit dem letzten Zustand
+    const k = Math.min(1, dt * 12);                             // weiches Nachziehen
+
+    for (const w of this.wiz.values()) { w.x += (w.tx - w.x) * k; w.y += (w.ty - w.y) * k; }
+    for (const b of this.besch.values()) { b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; }
+
+    // Charming Aura (unter den Wizards)
+    let aura = null;
+    if (z.au) {
+      const alter = z.au[2] + seit;
+      if (alter < AURA_DAUER) {
+        aura = { x: z.au[0], y: z.au[1] };
+        ctx.globalAlpha = 0.7 * Math.max(0, Math.min(1, alter / 0.3, (AURA_DAUER - alter) / 0.5));
+        const gr = AURA_RADIUS * 2.05;
+        ctx.drawImage(this.charmKreis, aura.x - gr / 2, aura.y - gr / 2, gr, gr);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Wizards
+    const jetzt = performance.now() / 1000;
+    for (const w of this.wiz.values()) {
+      const img = w.s >= 100 ? this.zombieBilder[w.s - 100] : this.schulBilder[w.s];
+      if (w.spiegel) {
+        ctx.globalAlpha = 0.4;
+        for (let i = 0; i < w.spiegel; i++) {
+          const wk = jetzt * 2.4 + i * (Math.PI * 2 / w.spiegel);
+          ctx.drawImage(img, w.x + Math.cos(wk) * 30 - R, w.y + Math.sin(wk) * 18 - R, R * 2, R * 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+      if (w.dom) { ctx.shadowColor = '#b46bff'; ctx.shadowBlur = 30; }
+      else if (w.text) { ctx.shadowColor = w.farbe; ctx.shadowBlur = 35; }
+      else if (w.hast) { ctx.shadowColor = '#ffd36a'; ctx.shadowBlur = 18; }
+      ctx.drawImage(img, w.x - R, w.y - R, R * 2, R * 2);
+      ctx.shadowBlur = 0;
+      if (w.ward) {
+        ctx.strokeStyle = 'rgba(140, 200, 255, 0.7)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(w.x, w.y, R + 5, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (w.dom) ctx.drawImage(this.dominateVideo, w.x - R * 2, w.y - R * 2, R * 4, R * 4);
+      if (aura && !w.dom && Math.hypot(w.x - aura.x, w.y - aura.y) < AURA_RADIUS) {
+        ctx.drawImage(this.herz, w.x - 32, w.y - R - 44, 64, 64);
+      }
+    }
+    // Fähigkeitsnamen
+    ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4;
+    for (const w of this.wiz.values()) {
+      if (!w.text) continue;
+      ctx.strokeStyle = 'rgba(20, 5, 8, 0.9)'; ctx.strokeText(w.text, w.x, w.y - R - 12);
+      ctx.fillStyle = w.farbe; ctx.fillText(w.text, w.x, w.y - R - 12);
+    }
+
+    // Beschwörungen
+    for (const b of this.besch.values()) {
+      ctx.shadowColor = '#9b6bff'; ctx.shadowBlur = 25;
+      ctx.drawImage(this.summonBilder[b.bild], b.x - R * 1.2, b.y - R * 1.2, R * 2.4, R * 2.4);
+      ctx.shadowBlur = 0;
+    }
+
+    this.zeichneAnimationen();
+    this.zeichneLeiste(z, seit);
+
+    // Anzeige oben
+    if (z.ph !== 'lobby') {
+      const spielzeit = z.ph === 'spiel' ? z.zeit + seit : z.zeit;
+      ctx.font = 'bold 24px sans-serif'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20, 5, 8, 0.9)';
+      ctx.textAlign = 'left';  ctx.strokeText('Zeit ' + zeitText(spielzeit), 20, 38); ctx.fillStyle = '#f4e6d8'; ctx.fillText('Zeit ' + zeitText(spielzeit), 20, 38);
+      ctx.textAlign = 'right'; ctx.strokeText('Besiegt: ' + z.besiegt, W - 20, 38);   ctx.fillText('Besiegt: ' + z.besiegt, W - 20, 38);
+    }
+
+    // Fadenkreuz in der Farbe des eigenen Charakters
+    if (z.ph === 'spiel' && this.maus && this.meinIndex() !== -1 && this.maus.y < LEISTE_Y) {
+      const { x, y } = this.maus, r = 18;
+      ctx.strokeStyle = '#d4a24a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.moveTo(x - r - 6, y); ctx.lineTo(x - r / 2, y); ctx.moveTo(x + r / 2, y); ctx.lineTo(x + r + 6, y);
+      ctx.moveTo(x, y - r - 6); ctx.lineTo(x, y - r / 2); ctx.moveTo(x, y + r / 2); ctx.lineTo(x, y + r + 6);
+      ctx.stroke();
+    }
+  }
+
+  zeichneAnimationen() {
+    const ctx = this.ctx;
+    for (let i = this.animationen.length - 1; i >= 0; i--) {
+      const a = this.animationen[i];
+      // Strahlen folgen Quelle und Ziel, andere Animationen ihrem Ziel
+      const ziel = a.ziel ? this.wiz.get(a.ziel) : null;
+      if (a.strahl) {
+        const q = a.quelle ? this.wiz.get(a.quelle) : null;
+        if (q) { a.x = q.x; a.y = q.y; }
+        if (ziel) { a.zx = ziel.x; a.zy = ziel.y; }
+        a.sx = Math.hypot(a.zx - a.x, a.zy - a.y) / a.strecke;
+        a.winkel = Math.atan2(a.zy - a.y, a.zx - a.x);
+      } else if (ziel) { a.x = ziel.x; a.y = ziel.y; }
+
+      if (a.v.ended || a.v.currentTime >= a.ende) {
+        a.v.pause(); a.v.removeAttribute('src'); a.v.load();
+        this.animationen.splice(i, 1);
+        continue;
+      }
+      if (a.v.readyState < 2) continue;
+      ctx.save();
+      ctx.translate(a.x, a.y); ctx.rotate(a.winkel); ctx.scale(a.sx, a.sy);
+      if (a.filter) ctx.filter = a.filter;
+      ctx.drawImage(a.v, -a.ax, -a.ay);
+      ctx.restore();
+    }
+  }
+
+  zeichneLeiste(z, seit) {
+    const ctx = this.ctx, mein = this.meinIndex(), jetzt = performance.now();
+    CHARAKTERE.forEach((d, i) => {
+      const c = z.c[i], belegt = z.belegung[d.id];
+      const { x: cx } = slotMitte(i), x0 = cx - 56, y0 = LEISTE_Y + 2, bw = 112, bh = 114;
+      const rest = (v) => Math.max(0, v - (z.ph === 'spiel' ? seit : 0));
+      const betaeubt = rest(c[1]) > 0, flurry = rest(c[4]) > 0;
+
+      ctx.globalAlpha = belegt || z.ph === 'lobby' ? 1 : 0.35;
+      // Rahmen
+      ctx.fillStyle = i === mein ? '#5a0d12' : 'rgba(26, 6, 7, 0.92)';
+      if (flurry) { ctx.shadowColor = '#5ad1ff'; ctx.shadowBlur = 18; }
+      if (this.blitz[i] > jetzt) { ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 22; }
+      ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 12); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = flurry ? '#5ad1ff' : i === mein ? '#d4a24a' : '#6b4a1e';
+      ctx.lineWidth = i === mein ? 3 : 2;
+      ctx.stroke();
+
+      // Portrait, Name, Spieler
+      ctx.drawImage(this.charBilder[i], cx - 28, y0 + 6, 56, 56);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#f4e6d8';
+      ctx.fillText(d.name, cx, y0 + 77);
+      ctx.font = '11px sans-serif'; ctx.fillStyle = belegt ? '#e6d2c4' : '#8a6a5a';
+      ctx.fillText(belegt ? belegt.name : 'frei', cx, y0 + 91);
+
+      // Leben / betäubt
+      ctx.font = '13px sans-serif'; ctx.fillStyle = '#ff4a4a';
+      ctx.fillText(betaeubt ? `betäubt ${Math.ceil(rest(c[1]))} s` : '♥'.repeat(c[0]) + '♡'.repeat(3 - c[0]), cx, y0 + 106);
+
+      // Ladungen (Enobaria)
+      if (d.maxLadungen > 1) {
+        const anz = rest(c[2]) > 0 ? 0 : c[3];
+        ctx.font = '11px sans-serif'; ctx.fillStyle = '#c07bff'; ctx.textAlign = 'right';
+        ctx.fillText('●'.repeat(anz) + '○'.repeat(d.maxLadungen - anz), x0 + bw - 6, y0 + 16);
+      }
+
+      // Abklingzeit-Balken: unten Angriff, oben Spezial
+      const anteil = Math.min(1, rest(c[2]) / d.abklingzeit);
+      const anteil2 = Math.min(1, rest(c[5]) / d.spezial.abklingzeit);
+      ctx.fillStyle = '#d4a24a'; ctx.fillRect(x0 + 4, y0 + bh - 5, (bw - 8) * anteil, 4);
+      ctx.fillStyle = '#ff6a2a'; ctx.fillRect(x0 + 4, y0 + 2, (bw - 8) * anteil2, 4);
+
+      if (betaeubt) { ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 12); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  // ---------------- Lobby / Endbildschirm (HTML über dem Canvas) ----------------
+  overlayAktualisieren() {
+    const z = this.z;
+    const schluessel = z.ph + JSON.stringify(z.belegung) + (z.ph === 'ende' ? JSON.stringify(z.rl) : '');
+    if (schluessel === this.overlaySchluessel) return;
+    this.overlaySchluessel = schluessel;
+
+    if (z.ph === 'spiel') { this.overlay.innerHTML = ''; this.overlay.hidden = true; return; }
+    this.overlay.hidden = false;
+
+    if (z.ph === 'lobby') {
+      const karten = CHARAKTERE.map(d => {
+        const b = z.belegung[d.id];
+        const meins = b?.userId === this.userId;
+        const klasse = meins ? 'meins' : b ? 'belegt' : 'frei';
+        return `<button type="button" class="rwh-karte ${klasse}" data-char="${d.id}" ${b && !meins ? 'disabled' : ''}>
+          <img src="${this.pfad}img/chars/${d.id}.png" alt="">
+          <b>${esc(d.name)}</b>
+          <small>Links: ${esc(d.angriffName)}<br>Rechts: ${esc(d.spezial.name)}</small>
+          <em>${b ? `<i class="rwh-farbe" style="background:${esc(b.farbe)}"></i>${esc(b.name)}` : 'frei'}</em>
+        </button>`;
+      }).join('');
+      const anzahl = Object.keys(z.belegung).length;
+      const aktionen = this.istGM
+        ? `<button type="button" class="rwh-knopf" data-aktion="start" ${anzahl ? '' : 'disabled'}>Runde starten (${anzahl} Spieler)</button>
+           <button type="button" class="rwh-knopf leise" data-aktion="schliessen">Spiel beenden</button>`
+        : `<p class="rwh-hinweis">Wähle einen Charakter. Der Spielleiter startet die Runde.</p>`;
+      this.overlay.innerHTML = `<div class="rwh-panel">
+        <h2>Shiny's Red Wizard Hunt</h2>
+        <p>Klicke auf einen Charakter, um ihn zu spielen. Nochmal klicken gibt ihn wieder frei.</p>
+        <div class="rwh-karten">${karten}</div>
+        <div class="rwh-aktionen">${aktionen}</div>
+      </div>`;
+    } else if (z.ph === 'ende') {
+      const zeilen = (z.rl || []).map((r, i) => `<tr><td>${i + 1}.</td><td>${esc(r.charakter)}</td><td>${esc(r.spieler)}</td><td>${r.kills}</td></tr>`).join('');
+      const aktionen = this.istGM
+        ? `<button type="button" class="rwh-knopf" data-aktion="lobby">Neue Runde</button>
+           <button type="button" class="rwh-knopf leise" data-aktion="schliessen">Spiel beenden</button>`
+        : `<p class="rwh-hinweis">Der Spielleiter kann eine neue Runde starten.</p>`;
+      this.overlay.innerHTML = `<div class="rwh-panel">
+        <h2 class="rot">Verloren!</h2>
+        <p>Alle Charaktere sind betäubt. Überlebt: ${zeitText(z.zeit)} · Besiegte Wizards: ${z.besiegt}</p>
+        <table class="rwh-rangliste"><thead><tr><th></th><th>Charakter</th><th>Spieler</th><th>Besiegt</th></tr></thead><tbody>${zeilen}</tbody></table>
+        <div class="rwh-aktionen">${aktionen}</div>
+      </div>`;
+    }
+  }
+
+  overlayKlick(e) {
+    const karte = e.target.closest('[data-char]');
+    if (karte && !karte.disabled) { this.sende('waehle', { charId: karte.dataset.char }); return; }
+    const knopf = e.target.closest('[data-aktion]');
+    if (knopf && !knopf.disabled) this.sende(knopf.dataset.aktion, {});
+  }
+}
