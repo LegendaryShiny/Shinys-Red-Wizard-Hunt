@@ -32,3 +32,4 @@
 .rwh-rangliste td:last-child, .rwh-rangliste th:last-child { text-align: right; }
 .rwh-rangliste thead { background: transparent; text-shadow: none; }
 .rwh-rangliste tbody tr:first-child td { color: #d4a24a; font-weight: bold; }
+.rwh-laden { margin: 12px 0 0 !important; font-size: 12px; color: #c29a86 !important; }

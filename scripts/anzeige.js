@@ -10,6 +10,30 @@ import { W, H, R, LEISTE_Y, SCHULEN, ZOMBIE_NAMEN, SUMMON_NAMEN, CHARAKTERE, AUR
 const FX_GROESSE = { 'haste': 200, 'arcane-ward': 400, 'misty-step': 400, 'animate-dead': 400,
   'foresight': 300, 'bild-zerplatzt': 400, 'herz': 400 };
 
+// Alle Animationen – werden einmal komplett in den Speicher geladen (Blob-URLs),
+// damit sie im Spiel ohne Netzwerk-Wartezeit starten
+const ALLE_FX = ['animate-dead', 'arcane-ward', 'beschwoerung', 'bild-zerplatzt', 'charm-kreis', 'dominate',
+  'eldritch-15ft', 'eldritch-30ft', 'faust1', 'faust2', 'feuerball', 'feuerstrahl-15ft', 'foresight',
+  'frost-15ft', 'frost-30ft', 'haste', 'herz', 'misty-step', 'schattenklaue', 'schwert1', 'schwert2',
+  'schwert3', 'spott'];
+const blobUrls = new Map();   // name -> blob:-URL (bleibt für die ganze Sitzung)
+let ladeVorgang = null;
+function ladeAlleVideos(pfad, fortschritt) {
+  if (!ladeVorgang) {
+    let fertig = 0;
+    ladeVorgang = Promise.all(ALLE_FX.map(async (name) => {
+      try {
+        const antwort = await fetch(pfad + 'fx/' + name + '.webm');
+        blobUrls.set(name, URL.createObjectURL(await antwort.blob()));
+      } catch (e) { console.warn("Shiny's Red Wizard Hunt | Animation nicht geladen:", name, e); }
+      fertig++;
+      ladeVorgang.fortschritt?.(fertig, ALLE_FX.length);
+    }));
+  }
+  ladeVorgang.fortschritt = fortschritt;
+  return ladeVorgang;
+}
+
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, z => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z]));
 const zeitText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -33,6 +57,16 @@ export class Anzeige {
     this.zombieBilder = ZOMBIE_NAMEN.map(n => bild('zombies/' + n));
     this.summonBilder = SUMMON_NAMEN.map(n => bild('summons/' + n));
     this.charBilder = CHARAKTERE.map(d => bild('chars/' + d.id));
+
+    // Animationen vorladen, danach pro Animation zwei Video-Elemente "vorwärmen"
+    this.pool = new Map();   // name -> freie, schon geladene Video-Elemente
+    this.geladen = blobUrls.size >= ALLE_FX.length ? ALLE_FX.length : 0;
+    ladeAlleVideos(this.pfad, (n) => { this.geladen = n; this.ladeAnzeige(); }).then(() => {
+      if (!this.laeuft) return;
+      this.geladen = ALLE_FX.length;
+      this.ladeAnzeige();
+      for (const name of ALLE_FX) for (let i = 0; i < 2; i++) this.gibZurueck(name, this.video(name, false));
+    });
 
     // Dauerschleifen
     this.charmKreis = this.video('charm-kreis', true);
@@ -69,14 +103,37 @@ export class Anzeige {
     this.laeuft = false;
     this.beobachter.disconnect();
     for (const v of [this.charmKreis, this.herz, this.dominateVideo, ...this.animationen.map(a => a.v)]) v.pause();
+    this.pool.clear();
   }
 
   video(name, loop) {
     const v = document.createElement('video');
-    v.src = this.pfad + 'fx/' + name + '.webm';
-    v.muted = true; v.playsInline = true; v.loop = loop;
+    v.src = blobUrls.get(name) ?? (this.pfad + 'fx/' + name + '.webm'); // aus dem Speicher, sonst aus dem Netz
+    v.muted = true; v.playsInline = true; v.loop = loop; v.preload = 'auto';
     if (loop) v.play().catch(() => {});
+    else v.load();
     return v;
+  }
+
+  // Freies Video-Element aus dem Pool nehmen (oder ein neues erzeugen)
+  nimmVideo(name) {
+    const frei = this.pool.get(name);
+    return frei?.length ? frei.pop() : this.video(name, false);
+  }
+
+  gibZurueck(name, v) {
+    v.pause();
+    if (!v.src.startsWith('blob:')) return; // nur vorgeladene wiederverwenden
+    const liste = this.pool.get(name) ?? [];
+    if (liste.length < 4) liste.push(v);
+    this.pool.set(name, liste);
+  }
+
+  // Ladefortschritt in der Lobby anzeigen
+  ladeAnzeige() {
+    const el = this.overlay.querySelector('.rwh-laden');
+    if (!el) return;
+    el.textContent = this.geladen >= ALLE_FX.length ? 'Animationen bereit.' : `Animationen werden geladen … ${this.geladen}/${ALLE_FX.length}`;
   }
 
   // ---------------- Größe & Koordinaten ----------------
@@ -140,11 +197,12 @@ export class Anzeige {
 
   // ---------------- Animationen ----------------
   spiele(name, o) {
-    const v = this.video(name, false);
+    const v = this.nimmVideo(name);
     v.currentTime = o.start || 0;
     v.playbackRate = o.tempo || 1;
     v.play().catch(() => {});
-    this.animationen.push({ v, winkel: 0, sx: 1, sy: 1, ende: 99, ...o });
+    // t0 = Startzeitpunkt: kommt das Video verspätet in Gang, springt es an die richtige Stelle
+    this.animationen.push({ v, name, winkel: 0, sx: 1, sy: 1, ende: 99, start: 0, tempo: 1, ...o, t0: performance.now(), synchron: false });
   }
 
   spieleEreignis(e) {
@@ -310,12 +368,17 @@ export class Anzeige {
         a.winkel = Math.atan2(a.zy - a.y, a.zx - a.x);
       } else if (ziel) { a.x = ziel.x; a.y = ziel.y; }
 
-      if (a.v.ended || a.v.currentTime >= a.ende) {
-        a.v.pause(); a.v.removeAttribute('src'); a.v.load();
+      const sollZeit = a.start + (performance.now() - a.t0) / 1000 * a.tempo; // wo das Video jetzt sein müsste
+      if (a.v.ended || a.v.currentTime >= a.ende || sollZeit >= a.ende + 0.5) {
+        this.gibZurueck(a.name, a.v);
         this.animationen.splice(i, 1);
         continue;
       }
       if (a.v.readyState < 2) continue;
+      if (!a.synchron) {                           // einmalig: verspäteten Start aufholen
+        a.synchron = true;
+        if (sollZeit - a.v.currentTime > 0.08) a.v.currentTime = sollZeit;
+      }
       ctx.save();
       ctx.translate(a.x, a.y); ctx.rotate(a.winkel); ctx.scale(a.sx, a.sy);
       if (a.filter) ctx.filter = a.filter;
@@ -405,7 +468,9 @@ export class Anzeige {
         <p>Klicke auf einen Charakter, um ihn zu spielen. Nochmal klicken gibt ihn wieder frei.</p>
         <div class="rwh-karten">${karten}</div>
         <div class="rwh-aktionen">${aktionen}</div>
+        <p class="rwh-laden"></p>
       </div>`;
+      this.ladeAnzeige();
     } else if (z.ph === 'ende') {
       const zeilen = (z.rl || []).map((r, i) => `<tr><td>${i + 1}.</td><td>${esc(r.charakter)}</td><td>${esc(r.spieler)}</td><td>${r.kills}</td></tr>`).join('');
       const aktionen = this.istGM
