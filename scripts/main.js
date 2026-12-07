@@ -45,6 +45,7 @@ class RedWizardHuntFenster extends foundry.applications.api.ApplicationV2 {
     this.anzeige = new Anzeige(this.element.querySelector('.window-content > div'), {
       pfad: PFAD,
       hintergrund: game.settings.get(ID, 'hintergrund'),
+      lautstaerke: () => game.settings.get(ID, 'lautstaerke'),
       istGM: game.user.isGM,
       userId: game.user.id,
       sende: (typ, daten) => anGM(typ, daten)
@@ -218,6 +219,10 @@ Hooks.once('init', () => {
   game.settings.register(ID, 'hintergrund', {
     name: 'Hintergrundbild', hint: 'Bild für das Spielfeld (z. B. eine Battlemap). Leer = dunkler Farbverlauf.',
     scope: 'world', config: true, type: String, default: '', filePicker: 'image'
+  });
+  game.settings.register(ID, 'lautstaerke', {
+    name: 'Lautstärke der Effekte', hint: 'Gilt nur für dich (0 = stumm).',
+    scope: 'client', config: true, type: Number, default: 50, range: { min: 0, max: 100, step: 5 }
   });
   game.settings.register(ID, 'chatRangliste', {
     name: 'Rangliste im Chat', hint: 'Am Ende jeder Runde die Rangliste in den Chat posten.',

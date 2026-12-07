@@ -1,0 +1,7 @@
+Die Soundeffekte in diesem Ordner stammen aus PSFX – Peri's Sound Effects von Peri Eskell.
+https://github.com/JimHPerry/psfx · https://www.patreon.com/c/PeriSFX
+
+Lizenz: PSFX Non-Commercial Audio Library License v1.1 – Nutzung, Bearbeitung und Synchronisation
+nur für nicht-kommerzielle Zwecke. Keine Weiterverbreitung als Soundbibliothek oder Asset-Paket,
+keine Verwendung für KI/Machine Learning. Kommerzielle Anfragen: perisoundfx@gmail.com
+Die Dateien wurden für dieses Spiel umbenannt und sind nur als Teil des Spiels gedacht.

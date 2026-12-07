@@ -16,6 +16,41 @@ const ALLE_FX = ['animate-dead', 'arcane-ward', 'beschwoerung', 'bild-zerplatzt'
   'eldritch-15ft', 'eldritch-30ft', 'faust1', 'faust2', 'feuerball', 'feuerstrahl-15ft', 'foresight',
   'frost-15ft', 'frost-30ft', 'haste', 'herz', 'misty-step', 'schattenklaue', 'schwert1', 'schwert2',
   'schwert3', 'spott'];
+// Sounds (PSFX – Peri's Sound Effects). start = ab welcher Sekunde, damit der lauteste Moment
+// mit dem Treffer zusammenfällt; spaeter = so viele Sekunden verzögert abspielen
+const TOENE = {
+  schwert: { dateien: ['schwert1', 'schwert2', 'schwert3'], start: 0.73 },
+  faust: { dateien: ['faust1', 'faust2'] },
+  spott: { dateien: ['spott'], start: 1.14 },
+  eldritch: { dateien: ['eldritch1', 'eldritch2', 'eldritch3'], start: 1.25 },
+  frost: { dateien: ['frost'], start: 0.95 },
+  feuerstrahl: { dateien: ['feuerstrahl'] },
+  feuerball: { dateien: ['feuerball'] },
+  klaue: { dateien: ['klaue1', 'klaue2'], spaeter: 0.23 },
+  schattenklaue: { dateien: ['schattenklaue'], start: 0.77 },
+  beschwoerung: { dateien: ['beschwoerung'] },
+  aura: { dateien: ['aura'] },
+  dominate: { dateien: ['dominate'] },
+  flurry: { dateien: ['flurry'] },
+  'misty-step': { dateien: ['misty-step'] },
+  'arcane-ward': { dateien: ['arcane-ward'] },
+  foresight: { dateien: ['foresight'] },
+  haste: { dateien: ['haste'] },
+  'animate-dead': { dateien: ['animate-dead'] },
+  'bild-zerplatzt': { dateien: ['bild-zerplatzt'] },
+  herz: { dateien: ['herz'] }
+};
+const ALLE_TOENE = [...new Set(Object.values(TOENE).flatMap(t => t.dateien))];
+const tonUrls = new Map();    // name -> blob:-URL
+let tonLaden = null;
+function ladeAlleToene(pfad) {
+  tonLaden ??= Promise.all(ALLE_TOENE.map(async (name) => {
+    try { tonUrls.set(name, URL.createObjectURL(await (await fetch(pfad + 'sfx/' + name + '.ogg')).blob())); }
+    catch (e) { console.warn("Shiny's Red Wizard Hunt | Sound nicht geladen:", name, e); }
+  }));
+  return tonLaden;
+}
+
 const blobUrls = new Map();   // name -> blob:-URL (bleibt für die ganze Sitzung)
 let ladeVorgang = null;
 function ladeAlleVideos(pfad, fortschritt) {
@@ -92,6 +127,8 @@ export class Anzeige {
       for (const name of ALLE_FX) for (let i = 0; i < 2; i++) this.gibZurueck(name, this.video(name, false));
     });
 
+    ladeAlleToene(this.pfad);
+
     // Dauerschleifen
     this.charmKreis = this.video('charm-kreis', true);
     this.herz = this.video('herz', true);
@@ -151,6 +188,21 @@ export class Anzeige {
     if (loop) v.play().catch(() => {});
     else v.load();
     return v;
+  }
+
+  // Einen Sound abspielen (Lautstärke aus den Einstellungen des Spielers)
+  ton(art) {
+    const t = TOENE[art];
+    const laut = Math.max(0, Math.min(1, (this.lautstaerke?.() ?? 50) / 100));
+    if (!t || laut === 0) return;
+    const name = t.dateien[Math.floor(Math.random() * t.dateien.length)];
+    const abspielen = () => {
+      const a = new Audio(tonUrls.get(name) ?? (this.pfad + 'sfx/' + name + '.ogg'));
+      a.volume = laut;
+      a.currentTime = t.start || 0;
+      a.play().catch(() => {});
+    };
+    if (t.spaeter) setTimeout(abspielen, t.spaeter * 1000); else abspielen();
   }
 
   // Freies Video-Element aus dem Pool nehmen (oder ein neues erzeugen)
@@ -258,6 +310,11 @@ export class Anzeige {
   spieleEreignis(e) {
     const drehung = (Math.random() - 0.5) * 0.8;
     const n = (k) => 1 + Math.floor(Math.random() * k);
+    // passender Sound zum Ereignis
+    if (e.a === 'ton') this.ton(e.n);
+    else if (e.a === 'fx') this.ton(e.n);
+    else if (e.a === 'klaue') this.ton(e.schatten ? 'schattenklaue' : 'klaue');
+    else this.ton(e.a);
     switch (e.a) {
       case 'schwert': {
         const nr = n(3);

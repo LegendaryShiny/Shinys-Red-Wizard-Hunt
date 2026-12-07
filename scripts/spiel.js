@@ -189,8 +189,10 @@ export class Spiel {
       });
     } else if (sp.art === 'aura') {
       this.aura = { x, y, start: this.zeit };
+      this.ereignis({ a: 'ton', n: 'aura' });
     } else if (sp.art === 'flurry') {
       c.flurry = this.zeit + sp.wirkdauer;
+      this.ereignis({ a: 'ton', n: 'flurry' });
     } else if (sp.art === 'dominate') {
       const w = this.wizardBei(x, y);
       if (!w) return false;
@@ -199,6 +201,7 @@ export class Spiel {
         return false;                           // keine Abklingzeit
       }
       w.dom = { bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.4, von: c };
+      this.ereignis({ a: 'ton', n: 'dominate' });
     } else if (sp.art === 'summon') {
       this.beschwoerungen.push({ id: this.naechsteId++, x, y, phase: 0, bild: Math.floor(Math.random() * SUMMON_NAMEN.length),
         bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.5, von: c });

@@ -29,6 +29,7 @@ Spieler, die ihr Fenster geschlossen haben, kommen über denselben Button wieder
 - Zombie-Anteil (%) – wie viele der neuen Gegner Zombies sind
 - Hintergrundbild – z. B. eine Battlemap aus euren eigenen Dateien
 - Rangliste im Chat an/aus
+- Lautstärke der Effekte (pro Spieler)
 
 ## Technik
 
@@ -41,3 +42,7 @@ Zur Fehlersuche in der Konsole: `game.modules.get('shinys-red-wizard-hunt').api.
 ## Lizenz der Animationen
 
 Die Animationen stammen aus der kostenlosen Version von **JB2A – Jules & Ben's Animated Assets** und stehen unter **CC BY-NC-SA 4.0** (siehe `assets/fx/JB2A-LIZENZ.txt`).
+
+## Sounds
+
+Die Soundeffekte stammen aus **PSFX – Peri's Sound Effects** von Peri Eskell (https://github.com/JimHPerry/psfx) und stehen unter der PSFX Non-Commercial Audio Library License (siehe `assets/sfx/PSFX-HINWEIS.txt`). Danke, Peri!
