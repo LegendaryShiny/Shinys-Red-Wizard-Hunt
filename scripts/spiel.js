@@ -183,7 +183,7 @@ export class Spiel {
       this.ereignis({ a: 'feuerball', x, y });
       this.spaeter(TREFFER_MS.feuerball, () => {
         const imRadius = this.wizards.filter(w => !w.dom && Math.hypot(w.x - x, w.cy - y) < FEUERBALL_RADIUS + R * 0.5);
-        for (const w of imRadius) this.treffe(w, c);
+        for (const w of imRadius) this.treffe(w, c, { flaeche: true }); // Flächenschaden
       });
     } else if (sp.art === 'aura') {
       this.aura = { x, y, start: this.zeit };
@@ -193,7 +193,7 @@ export class Spiel {
       const w = this.wizardBei(x, y);
       if (!w) return false;
       if (w.s === 'zombie') {                   // Untote lassen sich nicht beherrschen
-        this.ereignis({ a: 'text', text: 'Laura... das ist kein Humanoid' });
+        this.ansage(w, 'Laura... das ist kein Humanoid', '#c07bff', 2.5);
         return false;                           // keine Abklingzeit
       }
       w.dom = { bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.4, von: c };
@@ -209,7 +209,7 @@ export class Spiel {
   ereignis(e) { this.ereignisse.push(e); }
   spaeter(ms, fn) { this.verzoegert.push({ t: this.zeit + ms / 1000, fn }); }
   fx(name, x, y, groesse, zielId = 0, ende = 99) { this.ereignis({ a: 'fx', n: name, x, y, g: groesse, ziel: zielId, e: ende }); }
-  ansage(w, text, farbe) { w.ansage = { text, farbe, bis: this.zeit + 1.4 }; }
+  ansage(w, text, farbe, dauer = 1.4) { w.ansage = { text, farbe, bis: this.zeit + dauer }; }
   lebt(w) { return this.wizards.includes(w); }
   entferne(w) { const i = this.wizards.indexOf(w); if (i !== -1) this.wizards.splice(i, 1); }
 
@@ -286,11 +286,14 @@ export class Spiel {
   }
 
   // ---------------- ALLE Treffer auf Wizards ----------------
-  treffe(w, quelle, umgeleitet = false) {
+  // optionen.umgeleitet: Treffer kommt von Instinctive Charm (nicht nochmal umleiten)
+  // optionen.flaeche: Flächenschaden (Fireball) – ignoriert Mirror Image und Instinctive Charm
+  treffe(w, quelle, optionen = {}) {
     if (!this.lebt(w) || w.dom) return;
+    const { umgeleitet = false, flaeche = false } = optionen;
 
     // Illusion – Mirror Image
-    if (w.spiegel > 0 && Math.random() < w.spiegel / (w.spiegel + 1)) {
+    if (!flaeche && w.spiegel > 0 && Math.random() < w.spiegel / (w.spiegel + 1)) {
       w.spiegel--;
       this.ansage(w, 'Mirror Image', '#9fd8ff');
       this.fx('bild-zerplatzt', w.x, w.cy, R * 3, w.id);
@@ -304,12 +307,12 @@ export class Spiel {
       return;
     }
     // Enchantment – Instinctive Charm
-    if (w.s === 'enchantment' && !umgeleitet && Math.random() < 0.5) {
+    if (w.s === 'enchantment' && !umgeleitet && !flaeche && Math.random() < 0.5) {
       const anderer = this.naechsterWizard(w, 340);
       if (anderer) {
         this.ansage(w, 'Instinctive Charm', '#ff8cdc');
         this.fx('herz', anderer.x, anderer.cy, R * 2.5, anderer.id, 1.5);
-        this.treffe(anderer, quelle, true);
+        this.treffe(anderer, quelle, { umgeleitet: true });
         return;
       }
     }
