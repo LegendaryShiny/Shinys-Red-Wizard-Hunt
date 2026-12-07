@@ -32,10 +32,11 @@ export const CHARAKTERE = [
 
 // Einstellbare Werte (werden später aus den Modul-Einstellungen befüllt)
 export const STANDARD_WERTE = {
-  spawnStart: 3000,       // ms zwischen Wizards am Anfang
+  spawnStart: 2000,       // ms zwischen Gegnern am Anfang
   spawnMinimum: 300,      // ms – schneller wird es nie
   spawnMaximumNach: 300,  // s – dann ist das Minimum erreicht
-  wizardTempo: 130        // Pixel pro Sekunde
+  wizardTempo: 130,       // Pixel pro Sekunde
+  zombieAnteil: 50        // % der neuen Gegner, die Zombies sind
 };
 
 // ---------- Balancing ----------
@@ -249,7 +250,7 @@ export class Spiel {
     return w;
   }
 
-  spawnen(schule = zufall(SCHULEN)) {
+  spawnen(schule = Math.random() * 100 < this.werte.zombieAnteil ? 'zombie' : zufall(SCHULEN)) {
     const seite = zufall(['links', 'oben', 'rechts']);
     const hoehe = R + Math.random() * (LEISTE_Y * 0.6);
     if (seite === 'links')  this.neuerWizard(-R, hoehe, schule);

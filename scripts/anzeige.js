@@ -74,6 +74,7 @@ export class Anzeige {
     this.zombieBilder = ZOMBIE_NAMEN.map(n => bild('zombies/' + n));
     this.summonBilder = SUMMON_NAMEN.map(n => bild('summons/' + n));
     this.charBilder = CHARAKTERE.map(d => bild('chars/' + d.id));
+    if (this.hintergrund) { this.hgBild = new Image(); this.hgBild.src = this.hintergrund; } // aus den Modul-Einstellungen
 
     // Animationen vorladen, danach pro Animation zwei Video-Elemente "vorwärmen"
     this.pool = new Map();   // name -> freie, schon geladene Video-Elemente
@@ -312,11 +313,18 @@ export class Anzeige {
     ctx.clearRect(0, 0, this.cv.width, this.cv.height);
     ctx.setTransform(this.dpr * this.skala, 0, 0, this.dpr * this.skala, this.dpr * this.offX, this.dpr * this.offY);
 
-    // Hintergrund
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#1a0507'); g.addColorStop(0.7, '#3d0a0e'); g.addColorStop(1, '#5a1410');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    // Hintergrund: eingestelltes Bild (füllt das Feld, ragt ggf. oben/unten oder seitlich über), sonst Farbverlauf
+    const hg = this.hgBild;
+    if (hg?.complete && hg.naturalWidth) {
+      const faktor = Math.max(W / hg.naturalWidth, H / hg.naturalHeight);
+      const bw = hg.naturalWidth * faktor, bh = hg.naturalHeight * faktor;
+      ctx.drawImage(hg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#1a0507'); g.addColorStop(0.7, '#3d0a0e'); g.addColorStop(1, '#5a1410');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     const z = this.z;
     if (!z) return;

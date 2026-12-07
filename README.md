@@ -26,6 +26,8 @@ Spieler, die ihr Fenster geschlossen haben, kommen über denselben Button wieder
 
 - Abstand am Anfang (ms), kleinster Abstand (ms), Maximum erreicht nach (s) – steuern, wie schnell neue Wizards kommen
 - Tempo der Wizards
+- Zombie-Anteil (%) – wie viele der neuen Gegner Zombies sind
+- Hintergrundbild – z. B. eine Battlemap aus euren eigenen Dateien
 - Rangliste im Chat an/aus
 
 ## Technik

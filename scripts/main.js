@@ -44,6 +44,7 @@ class RedWizardHuntFenster extends foundry.applications.api.ApplicationV2 {
     if (this.anzeige) return;
     this.anzeige = new Anzeige(this.element.querySelector('.window-content > div'), {
       pfad: PFAD,
+      hintergrund: game.settings.get(ID, 'hintergrund'),
       istGM: game.user.isGM,
       userId: game.user.id,
       sende: (typ, daten) => anGM(typ, daten)
@@ -213,6 +214,11 @@ Hooks.once('init', () => {
   zahl('spawnMinimum', 'Kleinster Abstand (ms)', 'Schneller als das kommen nie neue Wizards.');
   zahl('spawnMaximumNach', 'Maximum erreicht nach (s)', 'Nach so vielen Sekunden ist der kleinste Abstand erreicht.');
   zahl('wizardTempo', 'Tempo der Wizards (Pixel/s)', 'Wie schnell die Red Wizards auf die Charaktere zufliegen.');
+  zahl('zombieAnteil', 'Zombie-Anteil (%)', 'So viel Prozent der neu auftauchenden Gegner sind Zombies (0–100).');
+  game.settings.register(ID, 'hintergrund', {
+    name: 'Hintergrundbild', hint: 'Bild für das Spielfeld (z. B. eine Battlemap). Leer = dunkler Farbverlauf.',
+    scope: 'world', config: true, type: String, default: '', filePicker: 'image'
+  });
   game.settings.register(ID, 'chatRangliste', {
     name: 'Rangliste im Chat', hint: 'Am Ende jeder Runde die Rangliste in den Chat posten.',
     scope: 'world', config: true, type: Boolean, default: true
