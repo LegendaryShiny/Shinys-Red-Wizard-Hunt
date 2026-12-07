@@ -19,6 +19,7 @@ let takt = null;
 let fenster = null;
 let letzterZustand = null;   // bei Spielern: zuletzt empfangener Zustand
 let schliessenDurchNetz = false;
+let ladestaende = {};        // nur beim GM: userId -> { name, n, gesamt }
 
 // ---------------- Fenster ----------------
 class RedWizardHuntFenster extends foundry.applications.api.ApplicationV2 {
@@ -88,7 +89,17 @@ function gmEmpfang(typ, daten, userId) {
       spiel.waehle(daten.charId, { id: user.id, name: user.name, farbe: user.color?.css ?? String(user.color) });
       sofortSenden = true;
       return true;
+    case 'ladestand':
+      ladestaende[userId] = { name: user.name, n: daten.n, gesamt: daten.gesamt };
+      return true;
+    case 'tempo':
+      if (user.isGM) spiel.tempoAendern(Number(daten.d) || 0);
+      return true;
+    case 'add':
+      if (user.isGM) spiel.hinzufuegen(daten.schule);
+      return true;
     case 'verlassen':
+      delete ladestaende[userId];
       spiel.gibFrei(userId);
       sofortSenden = true;
       return true;
@@ -141,7 +152,7 @@ function starteTakt() {
 
     const z = spiel.zustand();
     puffer.push(...z.e);
-    fenster?.anzeige?.aktualisiere(z);
+    fenster?.anzeige?.aktualisiere({ ...z, ls: ladestaende }); // Ladestände sieht nur der GM
 
     const phaseGewechselt = z.ph !== letztePhase;
     if (phaseGewechselt && z.ph === 'ende') ranglisteImChat();
@@ -158,6 +169,7 @@ function starteTakt() {
 }
 
 function beenden() {
+  ladestaende = {};
   clearInterval(takt);
   takt = null;
   spiel = null;

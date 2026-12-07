@@ -25,8 +25,12 @@
 .rwh-rangliste { margin: 0 auto 16px; border-collapse: collapse; min-width: 340px; }
 .rwh-rangliste td:last-child, .rwh-rangliste th:last-child { text-align: right; }
 
-/* Knopf für den GM während einer Runde */
-.rwh-gm-leiste { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
-.rwh-gm-leiste[hidden] { display: none; }
-.rwh-gm-leiste span { color: #f0f0e0; font-weight: bold; text-shadow: 0 0 4px #000; }
-.rwh-gm-leiste button { width: auto; }
+/* Steuerung für den GM während einer Runde */
+.rwh-gm-leiste { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 300px);
+  display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.rwh-gm-leiste[hidden], .rwh-gm-tempo[hidden] { display: none !important; }
+.rwh-gm-zeile { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.rwh-gm-zeile button { width: auto; flex: 0 0 auto; font-size: 12px; padding: 2px 8px; line-height: 1.6; height: auto; }
+.rwh-gm-titel, .rwh-tempo-wert { color: #f0f0e0; font-weight: bold; text-shadow: 0 0 4px #000; }
+.rwh-gm-tempo { display: inline-flex; align-items: center; gap: 6px; }
+.rwh-tempo-wert { min-width: 86px; text-align: center; }

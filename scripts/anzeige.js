@@ -46,8 +46,22 @@ export class Anzeige {
     Object.assign(this, o);
     this.wurzel = wurzel;
     wurzel.classList.add('rwh-wurzel');
+    const add = [['abjuration', 'Abjurer'], ['conjuration', 'Conjurer'], ['divination', 'Diviner'], ['enchantment', 'Enchanter'],
+      ['evocation', 'Evoker'], ['illusion', 'Illusionist'], ['necromancy', 'Necromancer'], ['transmutation', 'Transmuter'], ['zombie', 'Zombie']]
+      .map(([s, n]) => `<button type="button" data-aktion="add" data-schule="${s}"><i class="fa-solid fa-plus"></i> ${n}</button>`).join('');
     wurzel.innerHTML = `<canvas class="rwh-canvas"></canvas><div class="rwh-overlay"></div>
-      <div class="rwh-gm-leiste" hidden><span></span><button type="button" data-aktion="lobby"><i class="fa-solid fa-door-open"></i> Zurück zur Lobby</button></div>`;
+      <div class="rwh-gm-leiste" hidden>
+        <div class="rwh-gm-zeile">
+          <span class="rwh-gm-titel"></span>
+          <span class="rwh-gm-tempo">
+            <button type="button" data-aktion="tempo" data-d="-0.1" title="Langsamer (−10 %)"><i class="fa-solid fa-backward"></i></button>
+            <b class="rwh-tempo-wert"></b>
+            <button type="button" data-aktion="tempo" data-d="0.1" title="Schneller (+10 %)"><i class="fa-solid fa-forward"></i></button>
+          </span>
+          <button type="button" data-aktion="lobby"><i class="fa-solid fa-door-open"></i> Zurück zur Lobby</button>
+        </div>
+        <div class="rwh-gm-zeile">${add}</div>
+      </div>`;
     this.gmLeiste = wurzel.querySelector('.rwh-gm-leiste');
     this.gmLeiste.addEventListener('click', e => this.overlayKlick(e));
     this.cv = wurzel.querySelector('canvas');
@@ -64,10 +78,16 @@ export class Anzeige {
     // Animationen vorladen, danach pro Animation zwei Video-Elemente "vorwärmen"
     this.pool = new Map();   // name -> freie, schon geladene Video-Elemente
     this.geladen = blobUrls.size >= ALLE_FX.length ? ALLE_FX.length : 0;
-    ladeAlleVideos(this.pfad, (n) => { this.geladen = n; this.ladeAnzeige(); }).then(() => {
+    this.sende('ladestand', { n: this.geladen, gesamt: ALLE_FX.length });
+    ladeAlleVideos(this.pfad, (n) => {
+      this.geladen = n;
+      this.ladeAnzeige();
+      if (n % 4 === 0) this.sende('ladestand', { n, gesamt: ALLE_FX.length }); // nicht jede Datei einzeln melden
+    }).then(() => {
       if (!this.laeuft) return;
       this.geladen = ALLE_FX.length;
       this.ladeAnzeige();
+      this.sende('ladestand', { n: ALLE_FX.length, gesamt: ALLE_FX.length });
       for (const name of ALLE_FX) for (let i = 0; i < 2; i++) this.gibZurueck(name, this.video(name, false));
     });
 
@@ -75,6 +95,19 @@ export class Anzeige {
     this.charmKreis = this.video('charm-kreis', true);
     this.herz = this.video('herz', true);
     this.dominateVideo = this.video('dominate', true);
+
+    // Farben und Schrift aus dem aktuellen Foundry-Design übernehmen (mit Rückfallwerten)
+    const css = getComputedStyle(document.body);
+    const fv = (name, standard) => css.getPropertyValue(name).trim() || standard;
+    this.design = {
+      flaeche: fv('--color-cool-5', '#0b0a13'),             // Hintergrund der Foundry-Buttons
+      rand: fv('--color-warm-2', '#c9593f'),                // Rahmen der Foundry-Buttons
+      hervorhebung: fv('--color-border-highlight', '#ff6400'),
+      leuchten: fv('--color-shadow-highlight', '#ee9b3a'),
+      text: fv('--color-text-primary', '#efe6d8'),
+      text2: fv('--color-text-secondary', '#e7d1b1'),
+      schrift: fv('--font-body', 'sans-serif')
+    };
 
     this.z = null;                // letzter Zustand vom GM
     this.empfangen = 0;           // wann er ankam (performance.now)
@@ -133,10 +166,18 @@ export class Anzeige {
   }
 
   // Ladefortschritt in der Lobby anzeigen
+  // Spieler: nur der eigene Fortschritt, solange geladen wird. GM: Stand aller Spieler.
   ladeAnzeige() {
     const el = this.overlay.querySelector('.rwh-laden');
     if (!el) return;
-    el.textContent = this.geladen >= ALLE_FX.length ? 'Animationen bereit.' : `Animationen werden geladen … ${this.geladen}/${ALLE_FX.length}`;
+    if (this.istGM && this.z?.ls) {
+      const teile = Object.values(this.z.ls).map(l =>
+        `${esc(l.name)} ${l.n >= l.gesamt ? '<i class="fa-solid fa-check"></i>' : `${l.n}/${l.gesamt}`}`);
+      const alle = Object.values(this.z.ls).every(l => l.n >= l.gesamt);
+      el.innerHTML = `${alle ? '<i class="fa-solid fa-circle-check"></i> Alle Animationen geladen' : 'Animationen werden geladen'}: ${teile.join(' · ')}`;
+      return;
+    }
+    el.textContent = this.geladen >= ALLE_FX.length ? '' : `Animationen werden geladen … ${this.geladen}/${ALLE_FX.length}`;
   }
 
   // ---------------- Größe & Koordinaten ----------------
@@ -194,6 +235,7 @@ export class Anzeige {
     for (const id of [...this.besch.keys()]) if (!bIds.has(id)) this.besch.delete(id);
 
     z.c.forEach((c, i) => { if (c[7]) this.blitz[i] = performance.now() + 300; });
+    if (this.istGM) this.gmLeiste.querySelector('.rwh-tempo-wert').textContent = `Tempo ${z.tp} %`;
     for (const e of z.e || []) this.spieleEreignis(e);
     this.overlayAktualisieren();
   }
@@ -249,6 +291,9 @@ export class Anzeige {
         break;
       case 'feuerball':
         this.spiele('feuerball', { x: e.x, y: e.y, ax: 400, ay: 400, sx: 0.7, sy: 0.7 });
+        break;
+      case 'text':                                // großer Hinweis in der Mitte
+        this.grosserText = { text: e.text, bis: performance.now() + 2500 };
         break;
       case 'fx': {
         const b = FX_GROESSE[e.n], k = e.g / b;
@@ -338,20 +383,29 @@ export class Anzeige {
     this.zeichneAnimationen();
     this.zeichneLeiste(z, seit);
 
+    // Großer Hinweistext (z. B. Dominate Person auf einen Zombie), blendet am Ende aus
+    if (this.grosserText && performance.now() < this.grosserText.bis) {
+      ctx.globalAlpha = Math.min(1, (this.grosserText.bis - performance.now()) / 500);
+      ctx.font = 'bold 52px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(20, 5, 8, 0.95)'; ctx.strokeText(this.grosserText.text, W / 2, H / 2 - 60);
+      ctx.fillStyle = '#c07bff'; ctx.fillText(this.grosserText.text, W / 2, H / 2 - 60);
+      ctx.globalAlpha = 1;
+    }
+
     // Anzeige oben
     if (z.ph === 'spiel' && z.tr) {
       // Training: keine Zeit, nur Hinweis
     } else if (z.ph !== 'lobby') {
       const spielzeit = z.ph === 'spiel' ? z.zeit + seit : z.zeit;
-      ctx.font = 'bold 24px sans-serif'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20, 5, 8, 0.9)';
-      ctx.textAlign = 'left';  ctx.strokeText('Zeit ' + zeitText(spielzeit), 20, 38); ctx.fillStyle = '#f4e6d8'; ctx.fillText('Zeit ' + zeitText(spielzeit), 20, 38);
+      ctx.font = `bold 24px ${this.design.schrift}`; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20, 5, 8, 0.9)';
+      ctx.textAlign = 'left';  ctx.strokeText('Zeit ' + zeitText(spielzeit), 20, 38); ctx.fillStyle = this.design.text; ctx.fillText('Zeit ' + zeitText(spielzeit), 20, 38);
       ctx.textAlign = 'right'; ctx.strokeText('Besiegt: ' + z.besiegt, W - 20, 38);   ctx.fillText('Besiegt: ' + z.besiegt, W - 20, 38);
     }
 
     // Fadenkreuz in der Farbe des eigenen Charakters
     if (z.ph === 'spiel' && this.maus && this.meinIndex() !== -1 && this.maus.y < LEISTE_Y) {
       const { x, y } = this.maus, r = 18;
-      ctx.strokeStyle = '#d4a24a'; ctx.lineWidth = 2;
+      ctx.strokeStyle = this.design.leuchten; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.moveTo(x - r - 6, y); ctx.lineTo(x - r / 2, y); ctx.moveTo(x + r / 2, y); ctx.lineTo(x + r + 6, y);
       ctx.moveTo(x, y - r - 6); ctx.lineTo(x, y - r / 2); ctx.moveTo(x, y + r / 2); ctx.lineTo(x, y + r + 6);
@@ -393,7 +447,7 @@ export class Anzeige {
   }
 
   zeichneLeiste(z, seit) {
-    const ctx = this.ctx, mein = this.meinIndex(), jetzt = performance.now();
+    const ctx = this.ctx, mein = this.meinIndex(), jetzt = performance.now(), f = this.design;
     CHARAKTERE.forEach((d, i) => {
       const c = z.c[i], belegt = z.belegung[d.id];
       const { x: cx } = slotMitte(i), x0 = cx - 56, y0 = LEISTE_Y + 2, bw = 112, bh = 114;
@@ -401,42 +455,44 @@ export class Anzeige {
       const betaeubt = rest(c[1]) > 0, flurry = rest(c[4]) > 0;
 
       ctx.globalAlpha = belegt || z.ph === 'lobby' ? 1 : 0.35;
-      // Rahmen
-      ctx.fillStyle = i === mein ? '#5a0d12' : 'rgba(26, 6, 7, 0.92)';
+      // Rahmen im Foundry-Button-Stil: dunkle Fläche, 1px Rand, 4px Ecken; eigener Charakter hervorgehoben
+      ctx.fillStyle = f.flaeche;
+      if (i === mein) { ctx.shadowColor = f.leuchten; ctx.shadowBlur = 10; }
       if (flurry) { ctx.shadowColor = '#5ad1ff'; ctx.shadowBlur = 18; }
       if (this.blitz[i] > jetzt) { ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 22; }
-      ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 12); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 4); ctx.fill();
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = flurry ? '#5ad1ff' : i === mein ? '#d4a24a' : '#6b4a1e';
-      ctx.lineWidth = i === mein ? 3 : 2;
+      ctx.strokeStyle = flurry ? '#5ad1ff' : i === mein ? f.hervorhebung : f.rand;
+      ctx.lineWidth = i === mein ? 2 : 1;
       ctx.stroke();
 
       // Portrait, Name, Spieler
       ctx.drawImage(this.charBilder[i], cx - 28, y0 + 6, 56, 56);
       ctx.textAlign = 'center';
-      ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#f4e6d8';
+      ctx.font = `bold 15px ${f.schrift}`; ctx.fillStyle = f.text;
       ctx.fillText(d.name, cx, y0 + 77);
-      ctx.font = '11px sans-serif'; ctx.fillStyle = belegt ? '#e6d2c4' : '#8a6a5a';
+      ctx.font = `11px ${f.schrift}`; ctx.fillStyle = f.text2; ctx.globalAlpha *= belegt ? 1 : 0.6;
       ctx.fillText(belegt ? belegt.name : 'frei', cx, y0 + 91);
+      ctx.globalAlpha = belegt || z.ph === 'lobby' ? 1 : 0.35;
 
       // Leben / betäubt
-      ctx.font = '13px sans-serif'; ctx.fillStyle = '#ff4a4a';
+      ctx.font = `13px ${f.schrift}`; ctx.fillStyle = '#ff4a4a';
       ctx.fillText(betaeubt ? `betäubt ${Math.ceil(rest(c[1]))} s` : '♥'.repeat(c[0]) + '♡'.repeat(3 - c[0]), cx, y0 + 106);
 
       // Ladungen (Enobaria)
       if (d.maxLadungen > 1) {
         const anz = rest(c[2]) > 0 ? 0 : c[3];
-        ctx.font = '11px sans-serif'; ctx.fillStyle = '#c07bff'; ctx.textAlign = 'right';
+        ctx.font = `11px ${f.schrift}`; ctx.fillStyle = '#c07bff'; ctx.textAlign = 'right';
         ctx.fillText('●'.repeat(anz) + '○'.repeat(d.maxLadungen - anz), x0 + bw - 6, y0 + 16);
       }
 
       // Abklingzeit-Balken: unten Angriff, oben Spezial
       const anteil = Math.min(1, rest(c[2]) / d.abklingzeit);
       const anteil2 = Math.min(1, rest(c[5]) / d.spezial.abklingzeit);
-      ctx.fillStyle = '#d4a24a'; ctx.fillRect(x0 + 4, y0 + bh - 5, (bw - 8) * anteil, 4);
-      ctx.fillStyle = '#ff6a2a'; ctx.fillRect(x0 + 4, y0 + 2, (bw - 8) * anteil2, 4);
+      ctx.fillStyle = f.leuchten; ctx.fillRect(x0 + 3, y0 + bh - 5, (bw - 6) * anteil, 3);
+      ctx.fillStyle = f.hervorhebung; ctx.fillRect(x0 + 3, y0 + 2, (bw - 6) * anteil2, 3);
 
-      if (betaeubt) { ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 12); ctx.fill(); }
+      if (betaeubt) { ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 4); ctx.fill(); }
       ctx.globalAlpha = 1;
     });
   }
@@ -444,12 +500,14 @@ export class Anzeige {
   // ---------------- Lobby / Endbildschirm (HTML über dem Canvas) ----------------
   overlayAktualisieren() {
     const z = this.z;
-    const schluessel = z.ph + JSON.stringify(z.belegung) + (z.ph === 'ende' ? JSON.stringify(z.rl) : '');
+    const schluessel = z.ph + z.tr + JSON.stringify(z.belegung) + (z.ph === 'ende' ? JSON.stringify(z.rl) : '')
+      + (this.istGM && z.ph === 'lobby' ? JSON.stringify(z.ls || {}) : '');
     if (schluessel === this.overlaySchluessel) return;
     this.overlaySchluessel = schluessel;
 
     this.gmLeiste.hidden = !(this.istGM && z.ph === 'spiel');
-    this.gmLeiste.querySelector('span').textContent = z.tr ? 'Trainingsmodus' : '';
+    this.gmLeiste.querySelector('.rwh-gm-titel').textContent = z.tr ? 'Trainingsmodus' : '';
+    this.gmLeiste.querySelector('.rwh-gm-tempo').hidden = !!z.tr;
     if (z.ph === 'spiel') { this.overlay.innerHTML = ''; this.overlay.hidden = true; return; }
     this.overlay.hidden = false;
 
@@ -497,6 +555,6 @@ export class Anzeige {
     const karte = e.target.closest('[data-char]');
     if (karte && !karte.disabled) { this.sende('waehle', { charId: karte.dataset.char }); return; }
     const knopf = e.target.closest('[data-aktion]');
-    if (knopf && !knopf.disabled) this.sende(knopf.dataset.aktion, {});
+    if (knopf && !knopf.disabled) this.sende(knopf.dataset.aktion, { ...knopf.dataset });
   }
 }

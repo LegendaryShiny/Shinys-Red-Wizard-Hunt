@@ -2,7 +2,7 @@
   "id": "shinys-red-wizard-hunt",
   "title": "Shiny's Red Wizard Hunt",
   "description": "Ein Mehrspieler-Minispiel: Die Gruppe verteidigt sich gemeinsam gegen anfliegende Red Wizards aus Thay. Der GM öffnet die Lobby, jeder wählt einen Charakter, und los geht's.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "authors": [{ "name": "Shiny" }],
   "compatibility": { "minimum": "13", "verified": "14" },
   "esmodules": ["scripts/main.js"],

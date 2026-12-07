@@ -21,7 +21,7 @@ export const CHARAKTERE = [
   { id: 'aden', name: 'Aden', abklingzeit: 1, maxLadungen: 1, animation: 'schwert',
     angriffName: 'Weapon Attack', spezial: { art: 'feuerball', name: 'Fireball', abklingzeit: 10 } },
   { id: 'aurelius', name: 'Aurelius', abklingzeit: 2, maxLadungen: 1, animation: 'frost',
-    angriffName: 'Ray of Frost', spezial: { art: 'summon', name: 'Summon', abklingzeit: 10, wirkdauer: 5 } },
+    angriffName: "Aegir's Breath", spezial: { art: 'summon', name: 'Summon', abklingzeit: 10, wirkdauer: 5 } },
   { id: 'enobaria', name: 'Enobaria', abklingzeit: 2, maxLadungen: 3, animation: 'eldritch',
     angriffName: 'Eldritch Blast', spezial: { art: 'dominate', name: 'Dominate Person', abklingzeit: 10, wirkdauer: 5 } },
   { id: 'stratos', name: 'Stratos', abklingzeit: 2, maxLadungen: 1, animation: 'spott',
@@ -89,6 +89,7 @@ export class Spiel {
     this.besiegt = 0;
     this.zeit = 0;
     this.naechsterSpawn = 0.5;
+    this.rampe = 0;           // Fortschritt der Beschleunigung in Sekunden (der GM kann ihn verschieben)
     this.chars = CHARAKTERE.map((d, i) => ({
       d, i, leben: LEBEN, gelaehmt: 0, bereit: 0, ladungen: d.maxLadungen,
       flurry: 0, spBereit: 0, kills: 0, getroffenUm: -9
@@ -191,6 +192,10 @@ export class Spiel {
     } else if (sp.art === 'dominate') {
       const w = this.wizardBei(x, y);
       if (!w) return false;
+      if (w.s === 'zombie') {                   // Untote lassen sich nicht beherrschen
+        this.ereignis({ a: 'text', text: 'Laura... das ist kein Humanoid' });
+        return false;                           // keine Abklingzeit
+      }
       w.dom = { bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.4, von: c };
     } else if (sp.art === 'summon') {
       this.beschwoerungen.push({ id: this.naechsteId++, x, y, phase: 0, bild: Math.floor(Math.random() * SUMMON_NAMEN.length),
@@ -244,10 +249,9 @@ export class Spiel {
     return w;
   }
 
-  spawnen() {
+  spawnen(schule = zufall(SCHULEN)) {
     const seite = zufall(['links', 'oben', 'rechts']);
     const hoehe = R + Math.random() * (LEISTE_Y * 0.6);
-    const schule = zufall(SCHULEN);
     if (seite === 'links')  this.neuerWizard(-R, hoehe, schule);
     if (seite === 'oben')   this.neuerWizard(R + Math.random() * (W - 2 * R), -R, schule);
     if (seite === 'rechts') this.neuerWizard(W + R, hoehe, schule);
@@ -256,7 +260,29 @@ export class Spiel {
   spawnAbstand() {
     const { spawnStart, spawnMinimum, spawnMaximumNach } = this.werte;
     const faktor = Math.pow(spawnMinimum / spawnStart, 1 / Math.max(1, spawnMaximumNach));
-    return Math.max(spawnMinimum, spawnStart * Math.pow(faktor, this.zeit)) / 1000;
+    return Math.max(spawnMinimum, spawnStart * Math.pow(faktor, this.rampe)) / 1000;
+  }
+
+  // Wie weit die Beschleunigung ist: 0 % = Start, 100 % = Maximum
+  tempoProzent() {
+    return Math.round(Math.min(1, this.rampe / Math.max(1, this.werte.spawnMaximumNach)) * 100);
+  }
+
+  // GM: Tempo um einen Anteil (z. B. +0.1 = 10 %) verschieben
+  tempoAendern(anteil) {
+    const max = Math.max(1, this.werte.spawnMaximumNach);
+    this.rampe = begrenze(this.rampe + anteil * max, 0, max);
+    this.naechsterSpawn = Math.min(this.naechsterSpawn, this.zeit + this.spawnAbstand());
+  }
+
+  // GM: einen Wizard einer bestimmten Schule (oder einen Zombie) hinzufügen
+  hinzufuegen(schule) {
+    if (this.phase !== 'spiel' || !(SCHULEN.includes(schule) || schule === 'zombie')) return;
+    if (this.training) {   // im Training: stillstehend irgendwo im oberen Bereich
+      this.neuerWizard(R + Math.random() * (W - 2 * R), R + Math.random() * (LEISTE_Y * 0.6), schule);
+    } else {
+      this.spawnen(schule);
+    }
   }
 
   // ---------------- ALLE Treffer auf Wizards ----------------
@@ -427,6 +453,7 @@ export class Spiel {
     if (this.phase !== 'spiel') return;
     dt = Math.min(dt, 0.1);
     this.zeit += dt;
+    if (!this.training) this.rampe += dt;
 
     if (!this.training && this.zeit >= this.naechsterSpawn) {
       this.spawnen();
@@ -483,7 +510,7 @@ export class Spiel {
   zustand() {
     const z = this.zeit, r = (v) => Math.round(v);
     const zustand = {
-      ph: this.phase, tr: this.training ? 1 : 0, zeit: z, besiegt: this.besiegt, belegung: this.belegung,
+      ph: this.phase, tr: this.training ? 1 : 0, tp: this.tempoProzent(), zeit: z, besiegt: this.besiegt, belegung: this.belegung,
       w: this.wizards.map(w => [w.id, w.s === 'zombie' ? 100 + w.bild : SCHULEN.indexOf(w.s), r(w.x), r(w.cy),
         w.spiegel || 0, w.ward ? 1 : 0, w.hast ? 1 : 0, w.dom ? 1 : 0,
         w.ansage && w.ansage.bis > z ? w.ansage.text : 0, w.ansage && w.ansage.bis > z ? w.ansage.farbe : 0]),
