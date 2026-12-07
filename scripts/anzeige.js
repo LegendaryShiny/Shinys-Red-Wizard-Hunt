@@ -148,6 +148,13 @@ export class Anzeige {
       schrift: fv('--font-body', 'sans-serif')
     };
 
+    // Fadenkreuz als echter Mauszeiger (SVG in der Akzentfarbe des Foundry-Designs) – folgt der Maus ohne Verzögerung
+    const farbe = this.design.leuchten.replace('#', '%23');
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><g fill='none' stroke-width='2'>`
+      + `<g stroke='black' stroke-opacity='0.6' stroke-width='4'><circle cx='20' cy='20' r='12'/><path d='M20 2v9M20 29v9M2 20h9M29 20h9'/></g>`
+      + `<g stroke='${farbe}'><circle cx='20' cy='20' r='12'/><path d='M20 2v9M20 29v9M2 20h9M29 20h9'/></g></g></svg>`;
+    this.fadenkreuz = `url("data:image/svg+xml;utf8,${svg}") 20 20, crosshair`;
+
     this.z = null;                // letzter Zustand vom GM
     this.empfangen = 0;           // wann er ankam (performance.now)
     this.wiz = new Map();         // id -> angezeigter Wizard (weich interpoliert)
@@ -479,15 +486,10 @@ export class Anzeige {
       ctx.textAlign = 'right'; ctx.strokeText('Besiegt: ' + z.besiegt, W - 20, 38);   ctx.fillText('Besiegt: ' + z.besiegt, W - 20, 38);
     }
 
-    // Fadenkreuz in der Farbe des eigenen Charakters
-    if (z.ph === 'spiel' && this.maus && this.meinIndex() !== -1 && this.maus.y < LEISTE_Y) {
-      const { x, y } = this.maus, r = 18;
-      ctx.strokeStyle = this.design.leuchten; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.moveTo(x - r - 6, y); ctx.lineTo(x - r / 2, y); ctx.moveTo(x + r / 2, y); ctx.lineTo(x + r + 6, y);
-      ctx.moveTo(x, y - r - 6); ctx.lineTo(x, y - r / 2); ctx.moveTo(x, y + r / 2); ctx.lineTo(x, y + r + 6);
-      ctx.stroke();
-    }
+    // Mauszeiger: während der Runde (mit eigenem Charakter, über dem Spielfeld) das Fadenkreuz, sonst normal
+    const zielen = z.ph === 'spiel' && this.maus && this.meinIndex() !== -1 && this.maus.y < LEISTE_Y;
+    const zeiger = zielen ? this.fadenkreuz : 'default';
+    if (this.cv.style.cursor !== zeiger) this.cv.style.cursor = zeiger;
   }
 
   zeichneAnimationen() {
@@ -559,7 +561,7 @@ export class Anzeige {
 
       // Ladungen (Enobaria)
       if (d.maxLadungen > 1) {
-        const anz = rest(c[2]) > 0 ? 0 : c[3];
+        const anz = c[3];   // aktuelle Ladungen
         ctx.font = `11px ${f.schrift}`; ctx.fillStyle = d.id === 'aurelius' ? '#9fd8ff' : '#c07bff'; ctx.textAlign = 'right';
         ctx.fillText('●'.repeat(anz) + '○'.repeat(d.maxLadungen - anz), x0 + bw - 6, y0 + 16);
       }

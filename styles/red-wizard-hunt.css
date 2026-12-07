@@ -1,7 +1,7 @@
 /* Shiny's Red Wizard Hunt – Buttons und Schrift kommen von Foundry selbst */
 #shinys-red-wizard-hunt .window-content { padding: 0; overflow: hidden; background: #0e0405; }
 .rwh-wurzel { position: relative; width: 100%; height: 100%; min-height: 300px; }
-.rwh-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.rwh-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* Lobby / Endbildschirm */
 .rwh-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 4, 5, 0.85);

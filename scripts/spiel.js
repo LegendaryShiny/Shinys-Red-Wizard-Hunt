@@ -164,12 +164,9 @@ export class Spiel {
     if (typ === 'links') {
       const flurry = this.zeit < c.flurry;
       if (!flurry) {
-        if (this.zeit < c.bereit) return;
+        if (c.ladungen <= 0) return;              // leer – warten, bis wieder aufgefüllt
         c.ladungen--;
-        if (c.ladungen <= 0) {
-          c.bereit = this.zeit + c.d.abklingzeit;
-          c.ladungen = c.d.maxLadungen;
-        }
+        c.bereit = this.zeit + c.d.abklingzeit;   // Countdown startet bei jedem Schuss neu
       }
       this.einzel(c, x, y);
     } else if (typ === 'rechts') {
@@ -184,7 +181,8 @@ export class Spiel {
     const ziel = this.wizardBei(x, y);
     this.ereignis({ a: c.d.animation, x, y, ziel: ziel?.id ?? 0, von: c.i });
     const flurryNr = this.zeit < c.flurry ? c.flurryNr : 0;  // welcher Flurry gerade läuft (für Yazzis Statistik)
-    this.spaeter(TREFFER_MS[c.d.animation], () => { if (ziel) this.treffe(ziel, c, { flurryNr }); });
+    const psychisch = c.d.animation === 'spott';   // Vicious Mockery: lässt sich nicht täuschen
+    this.spaeter(TREFFER_MS[c.d.animation], () => { if (ziel) this.treffe(ziel, c, { flurryNr, psychisch }); });
   }
 
   spezial(c, x, y) {
@@ -313,7 +311,8 @@ export class Spiel {
   // optionen.flaeche: Flächenschaden (Fireball) – ignoriert Mirror Image und Instinctive Charm
   treffe(w, quelle, optionen = {}) {
     if (!this.lebt(w) || w.dom) return;
-    const { umgeleitet = false, flaeche = false } = optionen;
+    const { umgeleitet = false, flaeche = false, psychisch = false } = optionen;
+    const durchschaut = flaeche || psychisch; // Fireball & Vicious Mockery: kein Mirror Image, kein Instinctive Charm
 
     // Steht er in Stratos' Beguiling Magic, sind seine Fähigkeiten unterdrückt.
     // Jede Fähigkeit, die dadurch NICHT greift, zählt für Stratos als "Ability Countered".
@@ -321,7 +320,7 @@ export class Spiel {
     const kontere = () => { if (this.aura) this.aura.von.stat.gekontert++; };
 
     // Illusion – Mirror Image
-    if (!flaeche && w.spiegel > 0 && Math.random() < w.spiegel / (w.spiegel + 1)) {
+    if (!durchschaut && w.spiegel > 0 && Math.random() < w.spiegel / (w.spiegel + 1)) {
       if (gebannt) kontere();
       else {
         w.spiegel--;
@@ -341,7 +340,7 @@ export class Spiel {
       }
     }
     // Enchantment – Instinctive Charm
-    if (w.s === 'enchantment' && !umgeleitet && !flaeche && Math.random() < 0.5) {
+    if (w.s === 'enchantment' && !umgeleitet && !durchschaut && Math.random() < 0.5) {
       const anderer = this.naechsterWizard(w, 340);
       if (anderer && gebannt) kontere();
       else if (anderer) {
@@ -533,6 +532,11 @@ export class Spiel {
     if (this.phase !== 'spiel') return;
 
     if (this.aura && this.zeit - this.aura.start > AURA_DAUER) this.aura = null;
+
+    // Ladungen: ist der Countdown seit dem letzten Schuss abgelaufen, sind alle wieder voll
+    for (const c of this.chars) {
+      if (c.ladungen < c.d.maxLadungen && this.zeit >= c.bereit) c.ladungen = c.d.maxLadungen;
+    }
 
     // Regeneration: 10 s ohne Schaden (und seit der letzten Heilung) → ein Leben zurück
     for (const c of this.teilnehmer()) {
