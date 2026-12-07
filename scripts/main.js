@@ -181,16 +181,19 @@ function beenden() {
 
 async function ranglisteImChat() {
   if (!game.settings.get(ID, 'chatRangliste')) return;
-  const z = { zeit: spiel.zeit, besiegt: spiel.besiegt };
-  const minuten = Math.floor(z.zeit / 60), sekunden = String(Math.floor(z.zeit % 60)).padStart(2, '0');
+  const minuten = Math.floor(spiel.zeit / 60), sekunden = String(Math.floor(spiel.zeit % 60)).padStart(2, '0');
   const esc = foundry.utils.escapeHTML ?? (t => t);
-  const zeilen = spiel.rangliste().map((r, i) =>
-    `<tr><td>${i + 1}.</td><td>${esc(r.charakter)}</td><td>${esc(r.spieler)}</td><td style="text-align:right">${r.kills}</td></tr>`).join('');
+  const rl = spiel.rangliste();
+  const zeilen = rl.spieler.map((r, i) =>
+    `<tr><td>${i + 1}.</td><td><b>${esc(r.charakter)}</b> (${esc(r.spieler)})<br>
+      <small>${r.statistik.map(([name, wert]) => `${esc(name)}: ${wert}`).join(' · ')}</small></td>
+      <td style="text-align:right"><b>${r.kills}</b></td></tr>`).join('');
   await ChatMessage.create({
     speaker: { alias: TITEL },
     content: `<h3>${TITEL} – Rangliste</h3>
-      <p>Überlebt: ${minuten}:${sekunden} · Besiegte Wizards: ${z.besiegt}</p>
-      <table><thead><tr><th></th><th>Charakter</th><th>Spieler</th><th style="text-align:right">Besiegt</th></tr></thead>
+      <p>Überlebt: ${minuten}:${sekunden}</p>
+      <p style="font-size:1.4em"><b>${rl.wizards}</b> Red Wizards · <b>${rl.zombies}</b> Zombies besiegt</p>
+      <table><thead><tr><th></th><th>Charakter</th><th style="text-align:right">Besiegt</th></tr></thead>
       <tbody>${zeilen}</tbody></table>`
   });
 }

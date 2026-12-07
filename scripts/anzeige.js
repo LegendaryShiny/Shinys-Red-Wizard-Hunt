@@ -12,10 +12,10 @@ const FX_GROESSE = { 'haste': 200, 'arcane-ward': 400, 'misty-step': 400, 'anima
 
 // Alle Animationen – werden einmal komplett in den Speicher geladen (Blob-URLs),
 // damit sie im Spiel ohne Netzwerk-Wartezeit starten
-const ALLE_FX = ['animate-dead', 'arcane-ward', 'beschwoerung', 'bild-zerplatzt', 'charm-kreis', 'dominate',
-  'eldritch-15ft', 'eldritch-30ft', 'faust1', 'faust2', 'feuerball', 'feuerstrahl-15ft', 'foresight',
-  'frost-15ft', 'frost-30ft', 'haste', 'herz', 'misty-step', 'schattenklaue', 'schwert1', 'schwert2',
-  'schwert3', 'spott'];
+const ALLE_FX = ['animate-dead', 'arcane-ward', 'bild-zerplatzt', 'charm-kreis', 'detect-magic', 'dominate',
+  'eldritch-15ft', 'eldritch-30ft', 'faust1', 'faust2', 'feuerball', 'feuerball-flug-15ft', 'feuerball-flug-30ft',
+  'feuerstrahl-15ft', 'foresight', 'frost-15ft', 'frost-30ft', 'haste', 'herz', 'misty-step', 'rapier1', 'rapier2',
+  'rapier3', 'schattenklaue', 'spott'];
 // Sounds (PSFX – Peri's Sound Effects). start = ab welcher Sekunde, damit der lauteste Moment
 // mit dem Treffer zusammenfällt; spaeter = so viele Sekunden verzögert abspielen
 const TOENE = {
@@ -26,6 +26,7 @@ const TOENE = {
   frost: { dateien: ['frost'], start: 0.95 },
   feuerstrahl: { dateien: ['feuerstrahl'] },
   feuerball: { dateien: ['feuerball'] },
+  feuerballFlug: { dateien: ['feuerball-flug'], start: 1.4 },
   klaue: { dateien: ['klaue1', 'klaue2'], spaeter: 0.23 },
   schattenklaue: { dateien: ['schattenklaue'], start: 0.77 },
   beschwoerung: { dateien: ['beschwoerung'] },
@@ -318,8 +319,8 @@ export class Anzeige {
     switch (e.a) {
       case 'schwert': {
         const nr = n(3);
-        this.spiele('schwert' + nr, { x: e.x, y: e.y, ziel: e.ziel, ax: 460, ay: 330, sx: 0.75, sy: 0.75, winkel: drehung,
-          start: 0.6, ende: nr === 3 ? 1.5 : 1.45, tempo: 1.6 });
+        this.spiele('rapier' + nr, { x: e.x, y: e.y, ziel: e.ziel, ax: 470, ay: 330, sx: 0.75, sy: 0.75, winkel: drehung,
+          start: 0.6, ende: nr === 3 ? 1.55 : 1.45, tempo: 1.6 });
         break;
       }
       case 'faust':
@@ -328,6 +329,13 @@ export class Anzeige {
       case 'spott':
         this.spiele('spott', { x: e.x, y: e.y, ziel: e.ziel, ax: 300, ay: 300, sx: 0.5, sy: 0.5, ende: 1.6, tempo: 1.3 });
         break;
+      case 'feuerballFlug': {                     // Feuerball fliegt vom Charakter zum Ziel
+        const s = slotMitte(e.von), ox = s.x, oy = s.y - 40;
+        const lang = Math.hypot(e.x - ox, e.y - oy) > 800;
+        this.spiele('feuerball-flug' + (lang ? '-30ft' : '-15ft'), { x: ox, y: oy, zx: e.x, zy: e.y, strahl: true,
+          ax: 200, ay: 200, sy: 0.6, strecke: lang ? 1200 : 600, start: 1.4, ende: 2.3 });
+        break;
+      }
       case 'eldritch':
       case 'frost': {
         const s = slotMitte(e.von), ox = s.x, oy = s.y - 40;
@@ -349,7 +357,7 @@ export class Anzeige {
           filter: e.schatten ? 'brightness(0.15) drop-shadow(0 0 10px #9b6bff)' : null });
         break;
       case 'beschwoerung':
-        this.spiele('beschwoerung', { x: e.x, y: e.y, ax: 250, ay: 250, sx: 0.55, sy: 0.55, ende: 1.5 });
+        this.spiele('detect-magic', { x: e.x, y: e.y, ax: 600, ay: 600, sx: 0.2, sy: 0.2, ende: 2.6, tempo: 1.3 });
         break;
       case 'feuerball':
         this.spiele('feuerball', { x: e.x, y: e.y, ax: 400, ay: 400, sx: 0.7, sy: 0.7 });
@@ -552,7 +560,7 @@ export class Anzeige {
       // Ladungen (Enobaria)
       if (d.maxLadungen > 1) {
         const anz = rest(c[2]) > 0 ? 0 : c[3];
-        ctx.font = `11px ${f.schrift}`; ctx.fillStyle = '#c07bff'; ctx.textAlign = 'right';
+        ctx.font = `11px ${f.schrift}`; ctx.fillStyle = d.id === 'aurelius' ? '#9fd8ff' : '#c07bff'; ctx.textAlign = 'right';
         ctx.fillText('●'.repeat(anz) + '○'.repeat(d.maxLadungen - anz), x0 + bw - 6, y0 + 16);
       }
 
@@ -607,15 +615,25 @@ export class Anzeige {
       </div>`;
       this.ladeAnzeige();
     } else if (z.ph === 'ende') {
-      const zeilen = (z.rl || []).map((r, i) => `<tr><td>${i + 1}.</td><td>${esc(r.charakter)}</td><td>${esc(r.spieler)}</td><td>${r.kills}</td></tr>`).join('');
+      const rl = z.rl || { wizards: 0, zombies: 0, spieler: [] };
+      const zeilen = rl.spieler.map((r, i) => `<tr>
+          <td>${i + 1}.</td>
+          <td><img src="${this.pfad}img/chars/${r.id}.png" alt=""> <b>${esc(r.charakter)}</b><br><small>${esc(r.spieler)}</small></td>
+          <td class="rwh-zahl">${r.kills}</td>
+          <td>${r.statistik.map(([name, wert]) => `${esc(name)}: <b>${wert}</b>`).join('<br>')}</td>
+        </tr>`).join('');
       const aktionen = this.istGM
         ? `<button type="button" data-aktion="lobby"><i class="fa-solid fa-rotate-left"></i> Neue Runde</button>
            <button type="button" data-aktion="schliessen"><i class="fa-solid fa-xmark"></i> Spiel beenden</button>`
         : '';
       this.overlay.innerHTML = `<div class="rwh-panel">
         <h2 class="rot">Verloren!</h2>
-        <p>Überlebt: ${zeitText(z.zeit)} · Besiegte Wizards: ${z.besiegt}</p>
-        <table class="rwh-rangliste"><thead><tr><th></th><th>Charakter</th><th>Spieler</th><th>Besiegt</th></tr></thead><tbody>${zeilen}</tbody></table>
+        <p>Überlebt: ${zeitText(z.zeit)}</p>
+        <div class="rwh-summen">
+          <div><span>${rl.wizards}</span>Red Wizards besiegt</div>
+          <div><span>${rl.zombies}</span>Zombies besiegt</div>
+        </div>
+        <table class="rwh-rangliste"><thead><tr><th></th><th>Charakter</th><th>Besiegt</th><th>Spezial</th></tr></thead><tbody>${zeilen}</tbody></table>
         <div class="rwh-aktionen">${aktionen}</div>
       </div>`;
     }
