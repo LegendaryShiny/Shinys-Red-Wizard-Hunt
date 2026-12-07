@@ -19,15 +19,15 @@ export const SUMMON_NAMEN = ['konstrukt', 'schattenbrut', 'schatten', 'fee', 'dr
 
 export const CHARAKTERE = [
   { id: 'aden', name: 'Aden', abklingzeit: 1, maxLadungen: 1, animation: 'schwert',
-    angriffName: 'Schwerthieb', spezial: { art: 'feuerball', name: 'Feuerball', abklingzeit: 10 } },
+    angriffName: 'Weapon Attack', spezial: { art: 'feuerball', name: 'Fireball', abklingzeit: 10 } },
   { id: 'aurelius', name: 'Aurelius', abklingzeit: 2, maxLadungen: 1, animation: 'frost',
     angriffName: 'Ray of Frost', spezial: { art: 'summon', name: 'Summon', abklingzeit: 10, wirkdauer: 5 } },
   { id: 'enobaria', name: 'Enobaria', abklingzeit: 2, maxLadungen: 3, animation: 'eldritch',
-    angriffName: 'Eldritch Blast (3×)', spezial: { art: 'dominate', name: 'Dominate Person', abklingzeit: 10, wirkdauer: 5 } },
+    angriffName: 'Eldritch Blast', spezial: { art: 'dominate', name: 'Dominate Person', abklingzeit: 10, wirkdauer: 5 } },
   { id: 'stratos', name: 'Stratos', abklingzeit: 2, maxLadungen: 1, animation: 'spott',
-    angriffName: 'Vicious Mockery', spezial: { art: 'aura', name: 'Charming Aura', abklingzeit: 8 } },
+    angriffName: 'Vicious Mockery', spezial: { art: 'aura', name: 'Beguiling Magic', abklingzeit: 8 } },
   { id: 'yazzi', name: 'Yazzi', abklingzeit: 1, maxLadungen: 1, animation: 'faust',
-    angriffName: 'Faustschlag', spezial: { art: 'flurry', name: 'Flurry of Blows', abklingzeit: 6, wirkdauer: 3 } }
+    angriffName: 'Unarmed Strike', spezial: { art: 'flurry', name: 'Flurry of Blows', abklingzeit: 6, wirkdauer: 3 } }
 ];
 
 // Einstellbare Werte (werden später aus den Modul-Einstellungen befüllt)
@@ -79,6 +79,7 @@ export class Spiel {
   }
 
   zuruecksetzen() {
+    this.training = false;
     this.wizards = [];
     this.beschwoerungen = [];
     this.aura = null;
@@ -114,11 +115,23 @@ export class Spiel {
     }
   }
 
-  starten() {
+  // training = true: Schießstand mit stillstehenden Zielen, ohne Schaden für die Charaktere
+  starten(training = false) {
     if (Object.keys(this.belegung).length === 0) return false;
     this.zuruecksetzen();
     this.phase = 'spiel';
+    this.training = training;
+    if (training) {
+      SCHULEN.forEach((s, i) => this.trainingsZiel({ x: 190 + i * 174, y: 220, s }));
+      [430, 680, 930, 1180].forEach(x => this.trainingsZiel({ x, y: 470, s: 'zombie' }));
+    }
     return true;
+  }
+
+  // Ein Ziel im Trainingsmodus: steht still und erscheint nach dem Tod wieder an seinem Platz
+  trainingsZiel(platz) {
+    const w = this.neuerWizard(platz.x, platz.y, platz.s);
+    if (w) w.platz = platz;
   }
 
   zurLobby() {
@@ -287,6 +300,7 @@ export class Spiel {
     this.entferne(w);
     this.besiegt++;
     if (quelle) quelle.kills++;
+    if (w.platz) this.spaeter(2000, () => this.trainingsZiel(w.platz)); // Training: kommt wieder
 
     // Necromancy – Animate Dead
     if (w.s !== 'zombie') {
@@ -414,7 +428,7 @@ export class Spiel {
     dt = Math.min(dt, 0.1);
     this.zeit += dt;
 
-    if (this.zeit >= this.naechsterSpawn) {
+    if (!this.training && this.zeit >= this.naechsterSpawn) {
       this.spawnen();
       this.naechsterSpawn = this.zeit + this.spawnAbstand();
     }
@@ -430,7 +444,7 @@ export class Spiel {
     for (const w of [...this.wizards]) {
       if (!this.lebt(w)) continue;
       if (w.dom && this.zeit > w.dom.bis) w.dom = null;
-      if (!w.dom) this.faehigkeiten(w, dt);
+      if (!w.dom && !this.training) this.faehigkeiten(w, dt); // im Training wirken sie nichts von selbst
       if (!this.lebt(w)) continue;
 
       const angelockt = !w.dom && this.aura && Math.hypot(w.x - this.aura.x, w.y - this.aura.y) < AURA_RADIUS;
@@ -443,7 +457,7 @@ export class Spiel {
         const k = 1 - Math.pow(0.97, dt * 60); // 3 % des Abstands pro 1/60 s
         w.x += (this.aura.x - w.x) * k;
         w.y += (this.aura.y - w.y) * k;
-      } else if (w.s !== 'zombie') {
+      } else if (w.s !== 'zombie' && !this.training) {
         this.bewegeZumSpieler(w, dt);
         if (!this.lebt(w)) continue;
       }
@@ -469,7 +483,7 @@ export class Spiel {
   zustand() {
     const z = this.zeit, r = (v) => Math.round(v);
     const zustand = {
-      ph: this.phase, zeit: z, besiegt: this.besiegt, belegung: this.belegung,
+      ph: this.phase, tr: this.training ? 1 : 0, zeit: z, besiegt: this.besiegt, belegung: this.belegung,
       w: this.wizards.map(w => [w.id, w.s === 'zombie' ? 100 + w.bild : SCHULEN.indexOf(w.s), r(w.x), r(w.cy),
         w.spiegel || 0, w.ward ? 1 : 0, w.hast ? 1 : 0, w.dom ? 1 : 0,
         w.ansage && w.ansage.bis > z ? w.ansage.text : 0, w.ansage && w.ansage.bis > z ? w.ansage.farbe : 0]),

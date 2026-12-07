@@ -46,7 +46,10 @@ export class Anzeige {
     Object.assign(this, o);
     this.wurzel = wurzel;
     wurzel.classList.add('rwh-wurzel');
-    wurzel.innerHTML = `<canvas class="rwh-canvas"></canvas><div class="rwh-overlay"></div>`;
+    wurzel.innerHTML = `<canvas class="rwh-canvas"></canvas><div class="rwh-overlay"></div>
+      <div class="rwh-gm-leiste" hidden><span></span><button type="button" data-aktion="lobby"><i class="fa-solid fa-door-open"></i> Zurück zur Lobby</button></div>`;
+    this.gmLeiste = wurzel.querySelector('.rwh-gm-leiste');
+    this.gmLeiste.addEventListener('click', e => this.overlayKlick(e));
     this.cv = wurzel.querySelector('canvas');
     this.ctx = this.cv.getContext('2d');
     this.overlay = wurzel.querySelector('.rwh-overlay');
@@ -336,7 +339,9 @@ export class Anzeige {
     this.zeichneLeiste(z, seit);
 
     // Anzeige oben
-    if (z.ph !== 'lobby') {
+    if (z.ph === 'spiel' && z.tr) {
+      // Training: keine Zeit, nur Hinweis
+    } else if (z.ph !== 'lobby') {
       const spielzeit = z.ph === 'spiel' ? z.zeit + seit : z.zeit;
       ctx.font = 'bold 24px sans-serif'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20, 5, 8, 0.9)';
       ctx.textAlign = 'left';  ctx.strokeText('Zeit ' + zeitText(spielzeit), 20, 38); ctx.fillStyle = '#f4e6d8'; ctx.fillText('Zeit ' + zeitText(spielzeit), 20, 38);
@@ -443,6 +448,8 @@ export class Anzeige {
     if (schluessel === this.overlaySchluessel) return;
     this.overlaySchluessel = schluessel;
 
+    this.gmLeiste.hidden = !(this.istGM && z.ph === 'spiel');
+    this.gmLeiste.querySelector('span').textContent = z.tr ? 'Trainingsmodus' : '';
     if (z.ph === 'spiel') { this.overlay.innerHTML = ''; this.overlay.hidden = true; return; }
     this.overlay.hidden = false;
 
@@ -451,7 +458,7 @@ export class Anzeige {
         const b = z.belegung[d.id];
         const meins = b?.userId === this.userId;
         const klasse = meins ? 'meins' : b ? 'belegt' : 'frei';
-        return `<button type="button" class="rwh-karte ${klasse}" data-char="${d.id}" ${b && !meins ? 'disabled' : ''}>
+        return `<button type="button" class="rwh-karte ${klasse}${meins ? ' active' : ''}" data-char="${d.id}" aria-pressed="${meins}" ${b && !meins ? 'disabled' : ''}>
           <img src="${this.pfad}img/chars/${d.id}.png" alt="">
           <b>${esc(d.name)}</b>
           <small>Links: ${esc(d.angriffName)}<br>Rechts: ${esc(d.spezial.name)}</small>
@@ -460,12 +467,12 @@ export class Anzeige {
       }).join('');
       const anzahl = Object.keys(z.belegung).length;
       const aktionen = this.istGM
-        ? `<button type="button" class="rwh-knopf" data-aktion="start" ${anzahl ? '' : 'disabled'}>Runde starten (${anzahl} Spieler)</button>
-           <button type="button" class="rwh-knopf leise" data-aktion="schliessen">Spiel beenden</button>`
-        : `<p class="rwh-hinweis">Wähle einen Charakter. Der Spielleiter startet die Runde.</p>`;
+        ? `<button type="button" data-aktion="start" ${anzahl ? '' : 'disabled'}><i class="fa-solid fa-play"></i> Runde starten (${anzahl} Spieler)</button>
+           <button type="button" data-aktion="training" ${anzahl ? '' : 'disabled'}><i class="fa-solid fa-bullseye"></i> Trainingsmodus</button>
+           <button type="button" data-aktion="schliessen"><i class="fa-solid fa-xmark"></i> Spiel beenden</button>`
+        : `<p class="rwh-hinweis">Wähle einen Charakter.</p>`;
       this.overlay.innerHTML = `<div class="rwh-panel">
         <h2>Shiny's Red Wizard Hunt</h2>
-        <p>Klicke auf einen Charakter, um ihn zu spielen. Nochmal klicken gibt ihn wieder frei.</p>
         <div class="rwh-karten">${karten}</div>
         <div class="rwh-aktionen">${aktionen}</div>
         <p class="rwh-laden"></p>
@@ -474,12 +481,12 @@ export class Anzeige {
     } else if (z.ph === 'ende') {
       const zeilen = (z.rl || []).map((r, i) => `<tr><td>${i + 1}.</td><td>${esc(r.charakter)}</td><td>${esc(r.spieler)}</td><td>${r.kills}</td></tr>`).join('');
       const aktionen = this.istGM
-        ? `<button type="button" class="rwh-knopf" data-aktion="lobby">Neue Runde</button>
-           <button type="button" class="rwh-knopf leise" data-aktion="schliessen">Spiel beenden</button>`
-        : `<p class="rwh-hinweis">Der Spielleiter kann eine neue Runde starten.</p>`;
+        ? `<button type="button" data-aktion="lobby"><i class="fa-solid fa-rotate-left"></i> Neue Runde</button>
+           <button type="button" data-aktion="schliessen"><i class="fa-solid fa-xmark"></i> Spiel beenden</button>`
+        : '';
       this.overlay.innerHTML = `<div class="rwh-panel">
         <h2 class="rot">Verloren!</h2>
-        <p>Alle Charaktere sind betäubt. Überlebt: ${zeitText(z.zeit)} · Besiegte Wizards: ${z.besiegt}</p>
+        <p>Überlebt: ${zeitText(z.zeit)} · Besiegte Wizards: ${z.besiegt}</p>
         <table class="rwh-rangliste"><thead><tr><th></th><th>Charakter</th><th>Spieler</th><th>Besiegt</th></tr></thead><tbody>${zeilen}</tbody></table>
         <div class="rwh-aktionen">${aktionen}</div>
       </div>`;

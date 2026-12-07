@@ -1,35 +1,32 @@
-/* Shiny's Red Wizard Hunt */
+/* Shiny's Red Wizard Hunt – Buttons und Schrift kommen von Foundry selbst */
 #shinys-red-wizard-hunt .window-content { padding: 0; overflow: hidden; background: #0e0405; }
 .rwh-wurzel { position: relative; width: 100%; height: 100%; min-height: 300px; }
 .rwh-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-.rwh-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 4, 5, 0.82);
-  overflow: auto; padding: 16px; color: #f4e6d8; font-family: var(--font-body, sans-serif); }
+
+/* Lobby / Endbildschirm */
+.rwh-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(14, 4, 5, 0.85);
+  overflow: auto; padding: 16px; color: #f0f0e0; }
 .rwh-overlay[hidden] { display: none; }
 .rwh-panel { text-align: center; max-width: 760px; }
-.rwh-panel h2 { border: 0; margin: 0 0 6px; font-size: 32px; color: #d4a24a; font-family: var(--font-h1, serif); }
-.rwh-panel h2.rot { color: #ff6a2a; font-size: 44px; }
-.rwh-panel p { margin: 0 0 14px; color: #e6d2c4; }
-.rwh-karten { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 16px; }
-.rwh-karte { width: 132px; min-height: 0; height: auto; display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 10px 8px; border-radius: 12px; border: 2px solid #6b4a1e; background: #1a0607; color: #f4e6d8;
-  cursor: pointer; line-height: 1.25; font-family: inherit; }
-.rwh-karte img { width: 72px; height: 72px; border: 0; }
-.rwh-karte b { font-size: 16px; }
-.rwh-karte small { font-size: 11px; color: #c29a86; }
-.rwh-karte em { font-size: 12px; font-style: normal; font-weight: bold; }
-.rwh-farbe { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; border: 1px solid #f4e6d8; vertical-align: -1px; }
-.rwh-karte.frei:hover { border-color: #d4a24a; }
-.rwh-karte.meins { border-color: #d4a24a; background: #5a0d12; box-shadow: 0 0 14px rgba(212, 162, 74, 0.5); }
-.rwh-karte.belegt { opacity: 0.55; cursor: not-allowed; }
-.rwh-aktionen { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.rwh-knopf { width: auto; padding: 10px 22px; border-radius: 999px; border: 0; background: #d4a24a; color: #1a0607;
-  font-weight: bold; font-size: 15px; cursor: pointer; line-height: 1.2; height: auto; }
-.rwh-knopf.leise { background: #2c1b20; color: #f4e6d8; }
-.rwh-knopf:disabled { opacity: 0.45; cursor: not-allowed; }
+.rwh-panel h2 { border: 0; margin: 0 0 14px; }
+.rwh-panel p { margin: 0 0 14px; }
+.rwh-karten { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 16px; }
+.rwh-karte { width: 130px; height: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; line-height: 1.25; }
+.rwh-karte img { width: 64px; height: 64px; border: 0; }
+.rwh-karte b { font-size: 15px; }
+.rwh-karte small { font-size: 11px; opacity: 0.8; }
+.rwh-karte em { font-size: 12px; font-style: normal; }
+.rwh-karte.active { outline: 2px solid var(--color-border-highlight, #ff6400); }
+.rwh-farbe { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; border: 1px solid currentColor; vertical-align: -1px; }
+.rwh-aktionen { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.rwh-aktionen button { width: auto; flex: 0 0 auto; }
 .rwh-hinweis { font-style: italic; }
-.rwh-rangliste { margin: 0 auto 16px; border-collapse: collapse; min-width: 340px; background: transparent; border: 0; }
-.rwh-rangliste th, .rwh-rangliste td { padding: 6px 12px; text-align: left; border-bottom: 1px solid #4a2a20; color: #f4e6d8; }
+.rwh-laden { margin: 12px 0 0 !important; font-size: 12px; opacity: 0.7; }
+.rwh-rangliste { margin: 0 auto 16px; border-collapse: collapse; min-width: 340px; }
 .rwh-rangliste td:last-child, .rwh-rangliste th:last-child { text-align: right; }
-.rwh-rangliste thead { background: transparent; text-shadow: none; }
-.rwh-rangliste tbody tr:first-child td { color: #d4a24a; font-weight: bold; }
-.rwh-laden { margin: 12px 0 0 !important; font-size: 12px; color: #c29a86 !important; }
+
+/* Knopf für den GM während einer Runde */
+.rwh-gm-leiste { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
+.rwh-gm-leiste[hidden] { display: none; }
+.rwh-gm-leiste span { color: #f0f0e0; font-weight: bold; text-shadow: 0 0 4px #000; }
+.rwh-gm-leiste button { width: auto; }

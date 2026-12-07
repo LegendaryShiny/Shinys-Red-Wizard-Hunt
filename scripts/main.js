@@ -99,6 +99,10 @@ function gmEmpfang(typ, daten, userId) {
       if (user.isGM) spiel.starten();
       sofortSenden = true;
       return true;
+    case 'training':
+      if (user.isGM) spiel.starten(true);
+      sofortSenden = true;
+      return true;
     case 'lobby':
       if (user.isGM) spiel.zurLobby();
       sofortSenden = true;
