@@ -19,12 +19,12 @@ export const SUMMON_NAMEN = ['konstrukt', 'schattenbrut', 'schatten', 'fee', 'dr
 
 export const CHARAKTERE = [
   { id: 'aden', name: 'Aden', abklingzeit: 1, maxLadungen: 1, animation: 'schwert',
-    angriffName: 'Weapon Attack', spezial: { art: 'feuerball', name: 'Fireball', abklingzeit: 10 } },
+    angriffName: 'Weapon Attack', spezial: { art: 'feuerball', name: 'Fireball', abklingzeit: 8 } },
   { id: 'aurelius', name: 'Aurelius', abklingzeit: 2, maxLadungen: 3, animation: 'frost',
     angriffName: "Aegir's Breath", spezial: { art: 'summon', name: 'Summon', abklingzeit: 10, wirkdauer: 5 } },
   { id: 'enobaria', name: 'Enobaria', abklingzeit: 2, maxLadungen: 3, animation: 'eldritch',
-    angriffName: 'Eldritch Blast', spezial: { art: 'dominate', name: 'Dominate Person', abklingzeit: 10, wirkdauer: 5 } },
-  { id: 'stratos', name: 'Stratos', abklingzeit: 1.5, maxLadungen: 1, animation: 'spott',
+    angriffName: 'Eldritch Blast', spezial: { art: 'dominate', name: 'Dominate Person', abklingzeit: 10, wirkdauer: 4.5 } },
+  { id: 'stratos', name: 'Stratos', abklingzeit: 1, maxLadungen: 1, animation: 'spott',
     angriffName: 'Vicious Mockery', spezial: { art: 'aura', name: 'Beguiling Magic', abklingzeit: 8 } },
   { id: 'yazzi', name: 'Yazzi', abklingzeit: 1, maxLadungen: 1, animation: 'faust',
     angriffName: 'Unarmed Strike', spezial: { art: 'flurry', name: 'Flurry of Blows', abklingzeit: 6, wirkdauer: 3 } }
@@ -32,11 +32,12 @@ export const CHARAKTERE = [
 
 // Einstellbare Werte (werden später aus den Modul-Einstellungen befüllt)
 export const STANDARD_WERTE = {
-  spawnStart: 2000,       // ms zwischen Gegnern am Anfang
-  spawnMinimum: 300,      // ms – schneller wird es nie
+  spawnStart: 1600,       // ms zwischen Gegnern am Anfang
+  spawnMinimum: 250,      // ms – schneller wird es nie
   spawnMaximumNach: 300,  // s – dann ist das Minimum erreicht
   wizardTempo: 130,       // Pixel pro Sekunde
-  zombieAnteil: 50        // % der neuen Gegner, die Zombies sind
+  zombieAnteil: 50,       // % der neuen Gegner, die Zombies sind
+  gruppeAlle: 120         // s – alle so viele Sekunden kommt pro Spawn ein Gegner mehr (ohne Obergrenze)
 };
 
 // ---------- Balancing ----------
@@ -48,7 +49,7 @@ const SUMMON_TEMPO = 350;              // px/s
 const SUMMON_REICHWEITE = 480;
 const SUMMON_TAKT = 0.8;               // s
 const DOMINATE_REICHWEITE = 400;
-const DOMINATE_TAKT = 0.9;             // s
+const DOMINATE_TAKT = 1.5;             // s – bei 4,5 s Wirkung höchstens 3 Schüsse
 const LEBEN = 3;
 const BETAEUBT = 5;                    // s
 const REGENERATION = 10;               // s ohne Schaden → +1 Leben
@@ -98,7 +99,9 @@ export class Spiel {
     this.chars = CHARAKTERE.map((d, i) => ({
       d, i, leben: LEBEN, gelaehmt: 0, bereit: 0, ladungen: d.maxLadungen,
       flurry: 0, spBereit: 0, kills: 0, getroffenUm: -9, geheiltUm: 0,
-      stat: { verbrannt: 0, beschworen: 0, monsterKills: 0, dominiert: 0, bezaubert: 0, flurryKills: 0 }
+      flurryNr: 0, flurryKills: {},
+      stat: { verbrannt: 0, groessterFeuerball: 0, besterSummon: 0, monsterKills: 0, dominiert: 0, bestePuppe: 0,
+        bezaubert: 0, gekontert: 0, besterFlurry: 0, flurryKills: 0 }
     }));
   }
 
@@ -180,8 +183,8 @@ export class Spiel {
   einzel(c, x, y) {
     const ziel = this.wizardBei(x, y);
     this.ereignis({ a: c.d.animation, x, y, ziel: ziel?.id ?? 0, von: c.i });
-    const mitFlurry = this.zeit < c.flurry;  // für Yazzis Statistik
-    this.spaeter(TREFFER_MS[c.d.animation], () => { if (ziel) this.treffe(ziel, c, { flurry: mitFlurry }); });
+    const flurryNr = this.zeit < c.flurry ? c.flurryNr : 0;  // welcher Flurry gerade läuft (für Yazzis Statistik)
+    this.spaeter(TREFFER_MS[c.d.animation], () => { if (ziel) this.treffe(ziel, c, { flurryNr }); });
   }
 
   spezial(c, x, y) {
@@ -193,7 +196,9 @@ export class Spiel {
         this.ereignis({ a: 'feuerball', x, y });
         this.spaeter(TREFFER_MS.feuerball, () => {
           const imRadius = this.wizards.filter(w => !w.dom && Math.hypot(w.x - x, w.cy - y) < FEUERBALL_RADIUS + R * 0.5);
+          const vorher = c.kills;
           for (const w of imRadius) this.treffe(w, c, { flaeche: true, art: 'fireball' }); // Flächenschaden
+          c.stat.groessterFeuerball = Math.max(c.stat.groessterFeuerball, c.kills - vorher);
         });
       });
     } else if (sp.art === 'aura') {
@@ -201,6 +206,7 @@ export class Spiel {
       this.ereignis({ a: 'ton', n: 'aura' });
     } else if (sp.art === 'flurry') {
       c.flurry = this.zeit + sp.wirkdauer;
+      c.flurryNr++;
       this.ereignis({ a: 'ton', n: 'flurry' });
     } else if (sp.art === 'dominate') {
       const w = this.wizardBei(x, y);
@@ -209,13 +215,12 @@ export class Spiel {
         this.ansage(w, 'Laura... das ist kein Humanoid', '#c07bff', 2.5);
         return false;                           // keine Abklingzeit
       }
-      w.dom = { bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.4, von: c };
+      w.dom = { bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.4, von: c, kills: 0 };
       c.stat.dominiert++;
       this.ereignis({ a: 'ton', n: 'dominate' });
     } else if (sp.art === 'summon') {
       this.beschwoerungen.push({ id: this.naechsteId++, x, y, phase: 0, bild: Math.floor(Math.random() * SUMMON_NAMEN.length),
-        bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.5, von: c });
-      c.stat.beschworen++;
+        bis: this.zeit + sp.wirkdauer, naechster: this.zeit + 0.5, von: c, kills: 0 });
       this.ereignis({ a: 'beschwoerung', x, y });
     }
     return true;
@@ -227,6 +232,8 @@ export class Spiel {
   fx(name, x, y, groesse, zielId = 0, ende = 99) { this.ereignis({ a: 'fx', n: name, x, y, g: groesse, ziel: zielId, e: ende }); }
   ansage(w, text, farbe, dauer = 1.4) { w.ansage = { text, farbe, bis: this.zeit + dauer }; }
   lebt(w) { return this.wizards.includes(w); }
+  // Steht der Wizard gerade in Stratos' Beguiling Magic?
+  bezaubert(w) { return !w.dom && !!this.aura && Math.hypot(w.x - this.aura.x, w.y - this.aura.y) < AURA_RADIUS; }
   entferne(w) { const i = this.wizards.indexOf(w); if (i !== -1) this.wizards.splice(i, 1); }
 
   wizardBei(x, y) {
@@ -308,24 +315,36 @@ export class Spiel {
     if (!this.lebt(w) || w.dom) return;
     const { umgeleitet = false, flaeche = false } = optionen;
 
+    // Steht er in Stratos' Beguiling Magic, sind seine Fähigkeiten unterdrückt.
+    // Jede Fähigkeit, die dadurch NICHT greift, zählt für Stratos als "Ability Countered".
+    const gebannt = this.bezaubert(w);
+    const kontere = () => { if (this.aura) this.aura.von.stat.gekontert++; };
+
     // Illusion – Mirror Image
     if (!flaeche && w.spiegel > 0 && Math.random() < w.spiegel / (w.spiegel + 1)) {
-      w.spiegel--;
-      this.ansage(w, 'Mirror Image', '#9fd8ff');
-      this.fx('bild-zerplatzt', w.x, w.cy, R * 3, w.id);
-      return;
+      if (gebannt) kontere();
+      else {
+        w.spiegel--;
+        this.ansage(w, 'Mirror Image', '#9fd8ff');
+        this.fx('bild-zerplatzt', w.x, w.cy, R * 3, w.id);
+        return;
+      }
     }
     // Divination – Foresight
     if (w.s === 'divination' && Math.random() < 0.5) {
-      this.ansage(w, 'Foresight', '#7dff9a');
-      this.fx('foresight', w.x, w.cy, R * 3, w.id, 1.6);
-      w.y = begrenze(w.y + (Math.random() < 0.5 ? -80 : 80), R, LEISTE_Y - R);
-      return;
+      if (gebannt) kontere();
+      else {
+        this.ansage(w, 'Foresight', '#7dff9a');
+        this.fx('foresight', w.x, w.cy, R * 3, w.id, 1.6);
+        w.y = begrenze(w.y + (Math.random() < 0.5 ? -80 : 80), R, LEISTE_Y - R);
+        return;
+      }
     }
     // Enchantment – Instinctive Charm
     if (w.s === 'enchantment' && !umgeleitet && !flaeche && Math.random() < 0.5) {
       const anderer = this.naechsterWizard(w, 340);
-      if (anderer) {
+      if (anderer && gebannt) kontere();
+      else if (anderer) {
         this.ansage(w, 'Instinctive Charm', '#ff8cdc');
         this.fx('herz', anderer.x, anderer.cy, R * 2.5, anderer.id, 1.5);
         this.treffe(anderer, quelle, { ...optionen, umgeleitet: true });
@@ -333,13 +352,15 @@ export class Spiel {
       }
     }
     // Abjuration – Arcane Ward (rettet einen anderen, einmal)
-    const waechter = this.wizards.find(a => a.ward && a !== w && !a.dom && abstand(a, w) < 340);
+    const waechterAlle = this.wizards.filter(a => a.ward && a !== w && !a.dom && abstand(a, w) < 340);
+    const waechter = waechterAlle.find(a => !this.bezaubert(a));
     if (waechter) {
       waechter.ward = false;
       this.ansage(waechter, 'Arcane Ward', '#8fd0ff');
       this.fx('arcane-ward', w.x, w.cy, R * 3, w.id, 1.6);
       return;
     }
+    if (waechterAlle.length) kontere();   // nur bezauberte Bannmagier in der Nähe
 
     // Der Wizard stirbt
     this.entferne(w);
@@ -347,20 +368,28 @@ export class Spiel {
     if (w.s === 'zombie') this.besiegtZombies++; else this.besiegtWizards++;
     if (quelle) {
       quelle.kills++;
-      if (optionen.art === 'fireball') quelle.stat.verbrannt++;
-      if (optionen.art === 'summon') quelle.stat.monsterKills++;
-      if (optionen.flurry) quelle.stat.flurryKills++;
+      const st = quelle.stat;
+      if (optionen.art === 'fireball') st.verbrannt++;
+      if (optionen.art === 'summon') st.monsterKills++;
+      if (optionen.beschwoerung) st.besterSummon = Math.max(st.besterSummon, ++optionen.beschwoerung.kills);
+      if (optionen.puppe) st.bestePuppe = Math.max(st.bestePuppe, ++optionen.puppe.kills);
+      if (optionen.flurryNr) {               // Kills pro Flurry zählen, den besten merken
+        st.flurryKills++;
+        quelle.flurryKills[optionen.flurryNr] = (quelle.flurryKills[optionen.flurryNr] || 0) + 1;
+        st.besterFlurry = Math.max(st.besterFlurry, quelle.flurryKills[optionen.flurryNr]);
+      }
     }
     if (w.platz) this.spaeter(2000, () => this.trainingsZiel(w.platz)); // Training: kommt wieder
 
     // Necromancy – Animate Dead
     if (w.s !== 'zombie') {
-      const nekromant = this.wizards.find(n => n.s === 'necromancy' && !n.dom && abstand(n, w) < 400);
+      const nekromanten = this.wizards.filter(n => n.s === 'necromancy' && !n.dom && abstand(n, w) < 400);
+      const nekromant = nekromanten.find(n => !this.bezaubert(n));
       if (nekromant) {
         this.ansage(nekromant, 'Animate Dead', '#9dff6b');
         this.fx('animate-dead', w.x, w.cy, R * 3.5);
         this.spaeter(700, () => this.neuerWizard(w.x, w.y, 'zombie'));
-      }
+      } else if (nekromanten.length) kontere();
     }
   }
 
@@ -407,6 +436,15 @@ export class Spiel {
     }
   }
 
+  // In der Aura fällige Fähigkeiten verfallen (Misty Step, Firebolt, Haste) – zählt als "Countered"
+  verbrauchteFaehigkeiten(w) {
+    let n = 0;
+    if (w.naechsterSprung && this.zeit >= w.naechsterSprung) { w.naechsterSprung = this.zeit + 3; n++; }
+    if (w.naechsterBolt && this.zeit >= w.naechsterBolt) { w.naechsterBolt = this.zeit + 6; n++; }
+    if (w.hasteBei && this.zeit >= w.hasteBei) { w.hasteBei = null; n++; }
+    if (n && this.aura) this.aura.von.stat.gekontert += n;
+  }
+
   zombie(w, dt) {
     if (w.greiftAn) return;
     const z = zielPunkt(w.ziel.i);
@@ -451,7 +489,8 @@ export class Spiel {
     if (!ziel) return;
     const quelle = w.dom.von;
     this.ereignis({ a: 'feuerstrahl', vonId: w.id, ziel: ziel.id, zx: ziel.x, zy: ziel.cy });
-    this.spaeter(TREFFER_MS.feuerstrahl, () => this.treffe(ziel, quelle));
+    const puppe = w.dom;
+    this.spaeter(TREFFER_MS.feuerstrahl, () => this.treffe(ziel, quelle, { puppe }));
   }
 
   beschwoerung(b, dt) {
@@ -469,7 +508,7 @@ export class Spiel {
     if (d0 < 120 && this.zeit >= b.naechster) {
       b.naechster = this.zeit + SUMMON_TAKT;
       this.ereignis({ a: 'klaue', x: ziel.x, y: ziel.cy, ziel: ziel.id, schatten: 1 });
-      this.spaeter(TREFFER_MS.klaue, () => this.treffe(ziel, b.von, { art: 'summon' }));
+      this.spaeter(TREFFER_MS.klaue, () => this.treffe(ziel, b.von, { art: 'summon', beschwoerung: b }));
     }
   }
 
@@ -481,7 +520,9 @@ export class Spiel {
     if (!this.training) this.rampe += dt;
 
     if (!this.training && this.zeit >= this.naechsterSpawn) {
-      this.spawnen();
+      // mit der Zeit kommen pro Spawn immer mehr Gegner auf einmal
+      const anzahl = 1 + Math.floor(this.zeit / Math.max(10, this.werte.gruppeAlle));
+      for (let i = 0; i < anzahl; i++) this.spawnen();
       this.naechsterSpawn = this.zeit + this.spawnAbstand();
     }
 
@@ -505,7 +546,11 @@ export class Spiel {
     for (const w of [...this.wizards]) {
       if (!this.lebt(w)) continue;
       if (w.dom && this.zeit > w.dom.bis) w.dom = null;
-      if (!w.dom && !this.training) this.faehigkeiten(w, dt); // im Training wirken sie nichts von selbst
+      // im Training und unter Beguiling Magic wirken sie nichts von selbst
+      if (!w.dom && !this.training) {
+        if (this.bezaubert(w)) this.verbrauchteFaehigkeiten(w);
+        else this.faehigkeiten(w, dt);
+      }
       if (!this.lebt(w)) continue;
 
       const angelockt = !w.dom && this.aura && Math.hypot(w.x - this.aura.x, w.y - this.aura.y) < AURA_RADIUS;
@@ -566,11 +611,11 @@ export class Spiel {
   // Rangliste für den Endbildschirm und den Chat
   rangliste() {
     const statistik = (c) => ({
-      aden: [['Enemies Incinerated', c.stat.verbrannt]],
-      aurelius: [['Monsters Summoned', c.stat.beschworen], ['Monster Kills', c.stat.monsterKills]],
-      enobaria: [['Wizards Dominated', c.stat.dominiert]],
-      stratos: [['Enemies Charmed', c.stat.bezaubert]],
-      yazzi: [['Kills with Flurry active', c.stat.flurryKills]]
+      aden: [['Enemies Incinerated', c.stat.verbrannt], ['Biggest Fireball', c.stat.groessterFeuerball]],
+      aurelius: [['Best Summon', c.stat.besterSummon], ['Monster Kills', c.stat.monsterKills]],
+      enobaria: [['Wizards Dominated', c.stat.dominiert], ['Best Puppet', c.stat.bestePuppe]],
+      stratos: [['Enemies Charmed', c.stat.bezaubert], ['Abilities Countered', c.stat.gekontert]],
+      yazzi: [['Flurry Kills', c.stat.flurryKills], ['Best Flurry', c.stat.besterFlurry]]
     }[c.d.id] || []);
     return {
       wizards: this.besiegtWizards,

@@ -219,6 +219,7 @@ Hooks.once('init', () => {
   zahl('spawnMaximumNach', 'Maximum erreicht nach (s)', 'Nach so vielen Sekunden ist der kleinste Abstand erreicht.');
   zahl('wizardTempo', 'Tempo der Wizards (Pixel/s)', 'Wie schnell die Red Wizards auf die Charaktere zufliegen.');
   zahl('zombieAnteil', 'Zombie-Anteil (%)', 'So viel Prozent der neu auftauchenden Gegner sind Zombies (0–100).');
+  zahl('gruppeAlle', 'Gruppen wachsen alle (s)', 'Alle so viele Sekunden kommt pro Spawn ein Gegner mehr auf einmal – ohne Obergrenze.');
   game.settings.register(ID, 'hintergrund', {
     name: 'Hintergrundbild', hint: 'Bild für das Spielfeld (z. B. eine Battlemap). Leer = dunkler Farbverlauf.',
     scope: 'world', config: true, type: String, default: '', filePicker: 'image'
