@@ -21,7 +21,7 @@ export const CHARAKTERE = [
   { id: 'aden', name: 'Aden', abklingzeit: 1, maxLadungen: 1, animation: 'schwert',
     angriffName: 'Weapon Attack', spezial: { art: 'feuerball', name: 'Fireball', abklingzeit: 8 } },
   { id: 'aurelius', name: 'Aurelius', abklingzeit: 2, maxLadungen: 3, animation: 'frost',
-    angriffName: "Aegir's Breath", spezial: { art: 'summon', name: 'Summon', abklingzeit: 10, wirkdauer: 5 } },
+    angriffName: "Aegir's Breath", spezial: { art: 'summon', name: 'Summon', abklingzeit: 8, wirkdauer: 5 } },
   { id: 'enobaria', name: 'Enobaria', abklingzeit: 2, maxLadungen: 3, animation: 'eldritch',
     angriffName: 'Eldritch Blast', spezial: { art: 'dominate', name: 'Dominate Person', abklingzeit: 10, wirkdauer: 4.5 } },
   { id: 'stratos', name: 'Stratos', abklingzeit: 1, maxLadungen: 1, animation: 'spott',
@@ -179,8 +179,8 @@ export class Spiel {
 
   einzel(c, x, y) {
     const ziel = this.wizardBei(x, y);
-    this.ereignis({ a: c.d.animation, x, y, ziel: ziel?.id ?? 0, von: c.i });
     const flurryNr = this.zeit < c.flurry ? c.flurryNr : 0;  // welcher Flurry gerade läuft (für Yazzis Statistik)
+    this.ereignis({ a: c.d.animation, x, y, ziel: ziel?.id ?? 0, von: c.i, fl: flurryNr ? 1 : 0 });
     const psychisch = c.d.animation === 'spott';   // Vicious Mockery: lässt sich nicht täuschen
     this.spaeter(TREFFER_MS[c.d.animation], () => { if (ziel) this.treffe(ziel, c, { flurryNr, psychisch }); });
   }

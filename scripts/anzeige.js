@@ -12,8 +12,8 @@ const FX_GROESSE = { 'haste': 200, 'arcane-ward': 400, 'misty-step': 400, 'anima
 
 // Alle Animationen – werden einmal komplett in den Speicher geladen (Blob-URLs),
 // damit sie im Spiel ohne Netzwerk-Wartezeit starten
-const ALLE_FX = ['animate-dead', 'arcane-ward', 'bild-zerplatzt', 'charm-kreis', 'detect-magic', 'dominate',
-  'eldritch-15ft', 'eldritch-30ft', 'faust1', 'faust2', 'feuerball', 'feuerball-flug-15ft', 'feuerball-flug-30ft',
+const ALLE_FX = ['animate-dead', 'arcane-ward', 'bild-zerplatzt', 'charm-kreis', 'dominate', 'energy-strands',
+  'eldritch-15ft', 'eldritch-30ft', 'faust1', 'faust2', 'feuerball', 'flurry1', 'flurry2', 'feuerball-flug-15ft', 'feuerball-flug-30ft',
   'feuerstrahl-15ft', 'foresight', 'frost-15ft', 'frost-30ft', 'haste', 'herz', 'misty-step', 'rapier1', 'rapier2',
   'rapier3', 'schattenklaue', 'spott'];
 // Sounds (PSFX – Peri's Sound Effects). start = ab welcher Sekunde, damit der lauteste Moment
@@ -331,7 +331,13 @@ export class Anzeige {
         break;
       }
       case 'faust':
-        this.spiele('faust' + n(2), { x: e.x, y: e.y, ziel: e.ziel, ax: 520, ay: 300, sx: 0.9, sy: 0.9, winkel: drehung, start: 0.3, tempo: 1.4 });
+        if (e.fl) {   // während Flurry of Blows: Schlaghagel-Animation
+          const nr = n(2);
+          this.spiele('flurry' + nr, { x: e.x, y: e.y, ziel: e.ziel, ax: 500, ay: 300, sx: 0.85, sy: 0.85, winkel: drehung,
+            start: 0.5, ende: nr === 1 ? 1.15 : 1.6 });
+        } else {
+          this.spiele('faust' + n(2), { x: e.x, y: e.y, ziel: e.ziel, ax: 520, ay: 300, sx: 0.9, sy: 0.9, winkel: drehung, start: 0.3, tempo: 1.4 });
+        }
         break;
       case 'spott':
         this.spiele('spott', { x: e.x, y: e.y, ziel: e.ziel, ax: 300, ay: 300, sx: 0.5, sy: 0.5, ende: 1.6, tempo: 1.3 });
@@ -364,7 +370,7 @@ export class Anzeige {
           filter: e.schatten ? 'brightness(0.15) drop-shadow(0 0 10px #9b6bff)' : null });
         break;
       case 'beschwoerung':
-        this.spiele('detect-magic', { x: e.x, y: e.y, ax: 600, ay: 600, sx: 0.2, sy: 0.2, ende: 2.6, tempo: 1.3 });
+        this.spiele('energy-strands', { x: e.x, y: e.y, ax: 300, ay: 270, sx: 0.45, sy: 0.45 });
         break;
       case 'feuerball':
         this.spiele('feuerball', { x: e.x, y: e.y, ax: 400, ay: 400, sx: 0.7, sy: 0.7 });
