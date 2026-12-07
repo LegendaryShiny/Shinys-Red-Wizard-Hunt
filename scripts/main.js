@@ -46,6 +46,7 @@ class RedWizardHuntFenster extends foundry.applications.api.ApplicationV2 {
       pfad: PFAD,
       hintergrund: game.settings.get(ID, 'hintergrund'),
       lautstaerke: () => game.settings.get(ID, 'lautstaerke'),
+      speichereLaut: (wert) => game.settings.set(ID, 'lautstaerke', wert),
       istGM: game.user.isGM,
       userId: game.user.id,
       sende: (typ, daten) => anGM(typ, daten)
@@ -226,7 +227,8 @@ Hooks.once('init', () => {
   });
   game.settings.register(ID, 'lautstaerke', {
     name: 'Lautstärke der Effekte', hint: 'Gilt nur für dich (0 = stumm).',
-    scope: 'client', config: true, type: Number, default: 50, range: { min: 0, max: 100, step: 5 }
+    scope: 'client', config: true, type: Number, default: 50, range: { min: 0, max: 100, step: 5 },
+    onChange: (wert) => { if (fenster?.anzeige && fenster.anzeige.laut !== wert) fenster.anzeige.setzeLaut(wert); }
   });
   game.settings.register(ID, 'chatRangliste', {
     name: 'Rangliste im Chat', hint: 'Am Ende jeder Runde die Rangliste in den Chat posten.',

@@ -97,9 +97,26 @@ export class Anzeige {
           <button type="button" data-aktion="lobby"><i class="fa-solid fa-door-open"></i> Zurück zur Lobby</button>
         </div>
         <div class="rwh-gm-zeile">${add}</div>
+      </div>
+      <div class="rwh-ton">
+        <button type="button" class="rwh-ton-knopf" title="Stumm schalten"><i class="fa-solid fa-volume-high"></i></button>
+        <input type="range" min="0" max="100" step="5" title="Lautstärke">
       </div>`;
     this.gmLeiste = wurzel.querySelector('.rwh-gm-leiste');
     this.gmLeiste.addEventListener('click', e => this.overlayKlick(e));
+
+    // Lautstärkeregler im Spiel (gilt nur für diesen Spieler)
+    this.tonRegler = wurzel.querySelector('.rwh-ton input');
+    this.tonKnopf = wurzel.querySelector('.rwh-ton-knopf');
+    this.vorStumm = 50;
+    this.setzeLaut(this.lautstaerke?.() ?? 50);
+    this.tonRegler.addEventListener('input', () => this.setzeLaut(+this.tonRegler.value));
+    this.tonRegler.addEventListener('change', () => { this.speichereLaut?.(this.laut); this.ton('eldritch'); });
+    this.tonKnopf.addEventListener('click', () => {
+      if (this.laut > 0) { this.vorStumm = this.laut; this.setzeLaut(0); }
+      else this.setzeLaut(this.vorStumm || 50);
+      this.speichereLaut?.(this.laut);
+    });
     this.cv = wurzel.querySelector('canvas');
     this.ctx = this.cv.getContext('2d');
     this.overlay = wurzel.querySelector('.rwh-overlay');
@@ -198,10 +215,19 @@ export class Anzeige {
     return v;
   }
 
-  // Einen Sound abspielen (Lautstärke aus den Einstellungen des Spielers)
+  // Lautstärke setzen (Regler, Stumm-Knopf oder Foundry-Einstellungen)
+  setzeLaut(wert) {
+    this.laut = Math.max(0, Math.min(100, Number(wert) || 0));
+    this.tonRegler.value = this.laut;
+    const icon = this.laut === 0 ? 'fa-volume-xmark' : this.laut < 50 ? 'fa-volume-low' : 'fa-volume-high';
+    this.tonKnopf.innerHTML = `<i class="fa-solid ${icon}"></i>`;
+    this.tonKnopf.title = this.laut === 0 ? 'Ton an' : 'Stumm schalten';
+  }
+
+  // Einen Sound abspielen (Lautstärke vom Regler des Spielers)
   ton(art) {
     const t = TOENE[art];
-    const laut = Math.max(0, Math.min(1, (this.lautstaerke?.() ?? 50) / 100));
+    const laut = this.laut / 100;
     if (!t || laut === 0) return;
     const name = t.dateien[Math.floor(Math.random() * t.dateien.length)];
     const abspielen = () => {
@@ -563,7 +589,7 @@ export class Anzeige {
 
       // Leben / betäubt
       ctx.font = `13px ${f.schrift}`; ctx.fillStyle = '#ff4a4a';
-      ctx.fillText(betaeubt ? `betäubt ${Math.ceil(rest(c[1]))} s` : '♥'.repeat(c[0]) + '♡'.repeat(3 - c[0]), cx, y0 + 106);
+      ctx.fillText(betaeubt ? `Unconscious ${Math.ceil(rest(c[1]))} s` : '♥'.repeat(c[0]) + '♡'.repeat(3 - c[0]), cx, y0 + 106);
 
       // Ladungen (Enobaria)
       if (d.maxLadungen > 1) {

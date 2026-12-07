@@ -18,7 +18,7 @@ Benötigt **socketlib**.
 2. Jeder klickt einen Charakter an (nochmal klicken gibt ihn frei).
 3. Der GM klickt **Runde starten**.
 4. Linksklick = Angriff, Rechtsklick = Spezialfähigkeit.
-5. Sind alle Charaktere gleichzeitig betäubt, ist die Runde verloren. Die Rangliste erscheint im Spiel und im Chat.
+5. Sind alle Charaktere gleichzeitig Unconscious, ist die Runde verloren. Die Rangliste erscheint im Spiel und im Chat.
 
 Spieler, die ihr Fenster geschlossen haben, kommen über denselben Button wieder ins laufende Spiel.
 
