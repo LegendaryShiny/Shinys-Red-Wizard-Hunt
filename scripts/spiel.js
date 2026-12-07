@@ -51,6 +51,7 @@ const DOMINATE_REICHWEITE = 400;
 const DOMINATE_TAKT = 0.9;             // s
 const LEBEN = 3;
 const BETAEUBT = 5;                    // s
+const REGENERATION = 10;               // s ohne Schaden → +1 Leben
 
 // Zeit vom Start der Animation bis zum Treffer (ms) – passend zu den JB2A-Videos
 const TREFFER_MS = { schwert: 370, faust: 320, spott: 460, eldritch: 150, frost: 310,
@@ -93,7 +94,7 @@ export class Spiel {
     this.rampe = 0;           // Fortschritt der Beschleunigung in Sekunden (der GM kann ihn verschieben)
     this.chars = CHARAKTERE.map((d, i) => ({
       d, i, leben: LEBEN, gelaehmt: 0, bereit: 0, ladungen: d.maxLadungen,
-      flurry: 0, spBereit: 0, kills: 0, getroffenUm: -9
+      flurry: 0, spBereit: 0, kills: 0, getroffenUm: -9, geheiltUm: 0
     }));
   }
 
@@ -472,6 +473,15 @@ export class Spiel {
 
     if (this.aura && this.zeit - this.aura.start > AURA_DAUER) this.aura = null;
 
+    // Regeneration: 10 s ohne Schaden (und seit der letzten Heilung) → ein Leben zurück
+    for (const c of this.teilnehmer()) {
+      if (c.leben >= LEBEN || this.zeit < c.gelaehmt) continue;
+      if (this.zeit - Math.max(c.getroffenUm, c.geheiltUm) >= REGENERATION) {
+        c.leben++;
+        c.geheiltUm = this.zeit;
+      }
+    }
+
     for (const w of [...this.wizards]) {
       if (!this.lebt(w)) continue;
       if (w.dom && this.zeit > w.dom.bis) w.dom = null;
@@ -521,7 +531,7 @@ export class Spiel {
       b: this.beschwoerungen.map(b => [b.id, b.bild, r(b.x), r(b.y + Math.sin(b.phase) * 8)]),
       au: this.aura ? [r(this.aura.x), r(this.aura.y), z - this.aura.start] : 0,
       c: this.chars.map(c => [c.leben, Math.max(0, c.gelaehmt - z), Math.max(0, c.bereit - z), c.ladungen,
-        Math.max(0, c.flurry - z), Math.max(0, c.spBereit - z), c.kills, z - c.getroffenUm < 0.3 ? 1 : 0]),
+        Math.max(0, c.flurry - z), Math.max(0, c.spBereit - z), c.kills, z - c.getroffenUm < 0.3 ? 1 : 0, z - c.geheiltUm < 0.3 ? 1 : 0]),
       rl: this.phase === 'ende' ? this.rangliste() : 0,
       e: this.ereignisse
     };

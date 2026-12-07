@@ -116,6 +116,7 @@ export class Anzeige {
     this.besch = new Map();
     this.animationen = [];
     this.blitz = [0, 0, 0, 0, 0]; // rotes Aufblitzen der Charaktere bis Zeitpunkt
+    this.heilung = [0, 0, 0, 0, 0]; // grünes Aufleuchten bei Regeneration
     this.overlaySchluessel = '';
     this.maus = null;
 
@@ -235,7 +236,10 @@ export class Anzeige {
     }
     for (const id of [...this.besch.keys()]) if (!bIds.has(id)) this.besch.delete(id);
 
-    z.c.forEach((c, i) => { if (c[7]) this.blitz[i] = performance.now() + 300; });
+    z.c.forEach((c, i) => {
+      if (c[7]) this.blitz[i] = performance.now() + 300;
+      if (c[8]) this.heilung[i] = performance.now() + 600;
+    });
     if (this.istGM) this.gmLeiste.querySelector('.rwh-tempo-wert').textContent = `Tempo ${z.tp} %`;
     for (const e of z.e || []) this.spieleEreignis(e);
     this.overlayAktualisieren();
@@ -467,6 +471,7 @@ export class Anzeige {
       ctx.fillStyle = f.flaeche;
       if (i === mein) { ctx.shadowColor = f.leuchten; ctx.shadowBlur = 10; }
       if (flurry) { ctx.shadowColor = '#5ad1ff'; ctx.shadowBlur = 18; }
+      if (this.heilung[i] > jetzt) { ctx.shadowColor = '#5dff8a'; ctx.shadowBlur = 22; }
       if (this.blitz[i] > jetzt) { ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 22; }
       ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 4); ctx.fill();
       ctx.shadowBlur = 0;
