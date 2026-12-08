@@ -101,7 +101,8 @@ export class Anzeige {
       <div class="rwh-ton">
         <button type="button" class="rwh-ton-knopf" title="Stumm schalten"><i class="fa-solid fa-volume-high"></i></button>
         <input type="range" min="0" max="100" step="5" title="Lautstärke">
-      </div>`;
+      </div>
+      <div class="rwh-ping" hidden title="Verzögerung (Hin und zurück) zwischen dir und jedem Spieler"></div>`;
     this.gmLeiste = wurzel.querySelector('.rwh-gm-leiste');
     this.gmLeiste.addEventListener('click', e => this.overlayKlick(e));
 
@@ -253,6 +254,20 @@ export class Anzeige {
     this.pool.set(name, liste);
   }
 
+  // Ping zu jedem Spieler (nur der GM sieht das): grün < 100 ms, gelb < 250 ms, rot darüber
+  pingAnzeige(pg) {
+    const el = this.wurzel.querySelector('.rwh-ping');
+    const liste = Object.values(pg || {}).sort((a, b) => a.name.localeCompare(b.name));
+    const html = liste.map(p => {
+      const farbe = p.ms === null ? '#888' : p.ms < 100 ? '#5fd35f' : p.ms < 250 ? '#e8c547' : '#ff4a4a';
+      return `<span><span class="rwh-farbe" style="color:${farbe};background:${farbe}"></span>${esc(p.name)} <b>${p.ms === null ? 'keine Antwort' : p.ms + ' ms'}</b></span>`;
+    }).join('');
+    if (html === this.pingHtml) return;
+    this.pingHtml = html;
+    el.innerHTML = html;
+    el.hidden = !html;
+  }
+
   // Ladefortschritt in der Lobby anzeigen
   // Spieler: nur der eigene Fortschritt, solange geladen wird. GM: Stand aller Spieler.
   ladeAnzeige() {
@@ -327,6 +342,7 @@ export class Anzeige {
       if (c[8]) this.heilung[i] = performance.now() + 600;
     });
     if (this.istGM) this.gmLeiste.querySelector('.rwh-tempo-wert').textContent = `Tempo ${z.tp} %`;
+    if (this.istGM) this.pingAnzeige(z.pg);
     for (const e of z.e || []) this.spieleEreignis(e);
     this.overlayAktualisieren();
   }

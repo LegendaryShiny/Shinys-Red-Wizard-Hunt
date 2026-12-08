@@ -19,6 +19,8 @@ let takt = null;
 let fenster = null;
 let letzterZustand = null;   // bei Spielern: zuletzt empfangener Zustand
 let schliessenDurchNetz = false;
+let pings = {};             // nur beim GM: userId -> { name, ms } (ms = null: keine Antwort)
+let pingTakt = null;
 let ladestaende = {};        // nur beim GM: userId -> { name, n, gesamt }
 
 // ---------------- Fenster ----------------
@@ -139,6 +141,8 @@ function spielOeffnen() {
   if (!spiel) {
     spiel = new Spiel(werte());
     starteTakt();
+    pingTakt = setInterval(pingeAlle, 2000);
+    pingeAlle();
   }
   oeffneFenster();
   socket.executeForOthers('oeffnen');
@@ -155,7 +159,7 @@ function starteTakt() {
 
     const z = spiel.zustand();
     puffer.push(...z.e);
-    fenster?.anzeige?.aktualisiere({ ...z, ls: ladestaende }); // Ladestände sieht nur der GM
+    fenster?.anzeige?.aktualisiere({ ...z, ls: ladestaende, pg: pings }); // Ladestände und Pings sieht nur der GM
 
     const phaseGewechselt = z.ph !== letztePhase;
     if (phaseGewechselt && z.ph === 'ende') ranglisteImChat();
@@ -171,8 +175,24 @@ function starteTakt() {
   }, TAKT_MS);
 }
 
+// Verzögerung zu jedem Spieler messen: GM → Server → Spieler → Server → GM
+function pingeAlle() {
+  const online = game.users.filter(u => u.active && u.id !== game.user.id);
+  for (const id of Object.keys(pings)) if (!online.some(u => u.id === id)) delete pings[id];
+  for (const u of online) {
+    const t0 = performance.now();
+    const zeitlimit = new Promise((_, nein) => setTimeout(nein, 5000));
+    Promise.race([socket.executeAsUser('ping', u.id), zeitlimit])
+      .then(() => { pings[u.id] = { name: u.name, ms: Math.round(performance.now() - t0) }; })
+      .catch(() => { pings[u.id] = { name: u.name, ms: null }; });
+  }
+}
+
 function beenden() {
   ladestaende = {};
+  pings = {};
+  clearInterval(pingTakt);
+  pingTakt = null;
   clearInterval(takt);
   takt = null;
   spiel = null;
@@ -240,6 +260,7 @@ Hooks.once('socketlib.ready', () => {
   socket = socketlib.registerModule(ID);
   socket.register('anGM', gmEmpfang);
   socket.register('oeffnen', () => oeffneFenster());
+  socket.register('ping', () => true);
   socket.register('zustand', (z) => {
     letzterZustand = { ...z, e: [] };
     fenster?.anzeige?.aktualisiere(z);
